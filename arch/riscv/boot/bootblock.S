@@ -1,11 +1,8 @@
 #include <asm/biosdef.h>
-
 // os size location (os_size could be sectors [p1-task3] or bytes [p1-task4])
 .equ os_size_loc, 0x502001fc
-
 // kernel address (move kernel to here, and jmp here to start kernel)
 .equ kernel, 0x50201000
-
 // BIOS function entry (jump here to use BIOS APIs)
 .equ bios_func_entry, 0x50150000
 
@@ -17,10 +14,25 @@ main:
 	fence
 
 	// TODO: [p1-task1] call BIOS to print string "It's bootblock!"
-
+	li t0, bios_func_entry
+	la a0, msg
+	li a7,9
+	jalr ra, 0(t0)
+	
 
 	// TODO: [p1-task2] call BIOS to read kernel in SD card
+	li t0, bios_func_entry
 
+	li a0, kernel
+
+	li t1, os_size_loc
+	lh a1, 0(t1) 
+
+	li a2,1
+
+	li a7,BIOS_SDREAD
+
+	jalr ra,0(t0)
 
 	// TODO: [p1-task4] load task-related arguments and pass them to kernel
 
@@ -37,5 +49,5 @@ stop:
 
 .data
 
-msg: .string "It's a bootloader...\n\r"
+msg: .string "It's WangJunfeng's bootloader...\n\r"
 
