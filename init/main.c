@@ -76,6 +76,18 @@ int main(void)
     bios_putstr("Hello OS!\n\r");
     bios_putstr(buf);
 
+    //[p1-task2]
+    char *mystr1 = "Please input a character: ";
+    char *mystr2 = "\n\r";
+    bios_putstr(mystr1);
+    while(1){
+        int ch;
+        if((ch=bios_getchar())!=-1){
+            bios_putchar(ch);
+            bios_putstr(mystr2);
+        }
+    }
+
     // TODO: Load tasks by either task id [p1-task3] or task name [p1-task4],
     //   and then execute them.
 
