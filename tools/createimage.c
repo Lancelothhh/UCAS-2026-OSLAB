@@ -127,8 +127,15 @@ static void create_image(int nfiles, char *files[])
          *  occupies the same number of sectors
          * 2. [p1-task4] only padding bootblock is allowed!
          */
+
+         //[p1-task3]
         if (strcmp(*files, "bootblock") == 0) {
             write_padding(img, &phyaddr, SECTOR_SIZE);
+        }else if(strcmp(*files, "main") == 0){
+            write_padding(img, &phyaddr, SECTOR_SIZE*(1+15));
+        }else{
+            int target_sectors=16+(taskidx+1)*15;
+            write_padding(img, &phyaddr, SECTOR_SIZE*target_sectors);
         }
 
         fclose(fp);
@@ -215,6 +222,12 @@ static void write_img_info(int nbytes_kernel, task_info_t *taskinfo,
 {
     // TODO: [p1-task3] & [p1-task4] write image info to some certain places
     // NOTE: os size, infomation about app-info sector(s) ...
+    int sector_count=NBYTES2SEC(nbytes_kernel);
+    fseek(img,OS_SIZE_LOC,SEEK_SET);
+    fwrite(&sector_count,sizeof(short),1,img);
+    fseek(img,OS_SIZE_LOC-2,SEEK_SET);
+    fwrite(&tasknum,sizeof(short),1,img);
+
 }
 
 /* print an error message and exit */
