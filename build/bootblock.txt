@@ -1,0 +1,27 @@
+
+build/bootblock:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000050200000 <_ftext>:
+    50200000:	0ff0000f          	fence
+    50200004:	501502b7          	lui	t0,0x50150
+    50200008:	00000517          	auipc	a0,0x0
+    5020000c:	03450513          	addi	a0,a0,52 # 5020003c <__DATA_BEGIN__>
+    50200010:	48a5                	li	a7,9
+    50200012:	000280e7          	jalr	t0 # 50150000 <bios_func_entry>
+    50200016:	501502b7          	lui	t0,0x50150
+    5020001a:	50201537          	lui	a0,0x50201
+    5020001e:	50200337          	lui	t1,0x50200
+    50200022:	1fc3031b          	addiw	t1,t1,508 # 502001fc <os_size_loc>
+    50200026:	00031583          	lh	a1,0(t1)
+    5020002a:	4605                	li	a2,1
+    5020002c:	48ad                	li	a7,11
+    5020002e:	000280e7          	jalr	t0 # 50150000 <bios_func_entry>
+    50200032:	502012b7          	lui	t0,0x50201
+    50200036:	8282                	jr	t0
+
+0000000050200038 <stop>:
+    50200038:	a001                	j	50200038 <stop>
+    5020003a:	0001                	nop

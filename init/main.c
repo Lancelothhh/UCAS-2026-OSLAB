@@ -58,7 +58,7 @@ int main(void)
     init_task_info();
 
     // Output 'Hello OS!', bss check result and OS version
-    char output_str[] = "bss check: _ version: _\n\r";
+    char output_str[] = "bss check: _ version: _\r\n";
     char output_val[2] = {0};
     int i, output_val_pos = 0;
 
@@ -73,23 +73,71 @@ int main(void)
         }
     }
 
-    bios_putstr("Hello OS!\n\r");
+    bios_putstr("Hello OS!\r\n");
     bios_putstr(buf);
+    
 
     //[p1-task2]
-    char *mystr1 = "Please input a character: ";
-    char *mystr2 = "\n\r";
-    bios_putstr(mystr1);
-    while(1){
-        int ch;
-        if((ch=bios_getchar())!=-1){
-            bios_putchar(ch);
-            bios_putstr(mystr2);
-        }
-    }
+    // char *mystr1 = "Please input a character: ";
+    // char *mystr2 = "\n\r";
+    // bios_putstr(mystr1);
+    // while(1){
+    //     int ch;
+    //     if((ch=bios_getchar())!=-1){
+    //         bios_putchar(ch);
+    //         bios_putstr(mystr2);
+    //     }
+    // }
 
     // TODO: Load tasks by either task id [p1-task3] or task name [p1-task4],
     //   and then execute them.
+
+    //[p1-task3]
+    while(1){
+        char *mystr1="Please input taskid: ";
+    char *mystr2="Taskid is invalid, please input again: ";
+    
+    int taskid=0;
+    int ch=0;
+    int has_digit=0;
+    int line_invalid=0;
+    uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
+
+    bios_putstr(mystr1);
+    
+    while(1){
+        if((ch=bios_getchar())==-1)
+            continue;
+
+        if(ch>='0' && ch<='9'){
+            bios_putchar(ch);
+            if(!line_invalid){
+                taskid=taskid*10+(ch-'0');
+                has_digit=1;
+            }
+            continue;
+        }
+
+        if(ch=='\n'||ch=='\r'){
+            bios_putstr("\r\n");
+            if((taskid>=0)&&(taskid<tasknum)&&has_digit&&!line_invalid){
+                break;
+            }
+            bios_putstr(mystr2);
+            taskid = 0;
+            has_digit = 0;
+            line_invalid = 0;
+
+            continue;
+        }
+        bios_putchar(ch);
+        line_invalid=1;
+    }
+    uint64_t app_loc=load_task_img(taskid);
+    void (*app_entry)(void)=(void (*)(void))app_loc;
+    app_entry();
+    }
+    
 
     // Infinite while loop, where CPU stays in a low-power state (QAQQQQQQQQQQQ)
     while (1)
