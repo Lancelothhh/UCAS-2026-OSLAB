@@ -13,7 +13,9 @@
 
 /* TODO: [p1-task4] implement your own task_info_t! */
 typedef struct {
-
+    uint64_t app_location;
+    uint64_t app_size;
+    char name[32];
 } task_info_t;
 
 extern task_info_t tasks[TASK_MAXNUM];

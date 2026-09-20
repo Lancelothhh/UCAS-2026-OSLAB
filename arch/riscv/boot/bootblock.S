@@ -21,21 +21,35 @@ main:
 	
 
 	// TODO: [p1-task2] call BIOS to read kernel in SD card
+	// li t0, bios_func_entry
+
+	// li a0, kernel
+
+	// li t1, os_size_loc
+	// lh a1, 0(t1) 
+
+	// li a2,1
+
+	// li a7,BIOS_SDREAD
+
+	// jalr ra,0(t0)
+
+	// TODO: [p1-task4] load task-related arguments and pass them to kernel
 	li t0, bios_func_entry
 
 	li a0, kernel
 
 	li t1, os_size_loc
-	lh a1, 0(t1) 
+	lhu a1, 0(t1)
+	addi a1,a1,511
+	li t2,512
+	divu a1,a1,t2	 
 
 	li a2,1
 
 	li a7,BIOS_SDREAD
 
 	jalr ra,0(t0)
-
-	// TODO: [p1-task4] load task-related arguments and pass them to kernel
-
 
 	// TODO: [p1-task2] jump to kernel to start UCAS-OS
 	li t0,kernel

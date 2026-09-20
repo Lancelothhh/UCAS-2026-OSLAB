@@ -13,6 +13,7 @@ char buf[VERSION_BUF];
 
 // Task info array
 task_info_t tasks[TASK_MAXNUM];
+static uint8_t taskinfo_buf[NBYTES2SEC(sizeof(task_info_t)*TASK_MAXNUM)*SECTOR_SIZE];
 
 static int bss_check(void)
 {
@@ -36,10 +37,18 @@ static void init_jmptab(void)
     jmptab[SD_READ]         = (long (*)())sd_read;
 }
 
-static void init_task_info(void)
+static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
 {
     // TODO: [p1-task4] Init 'tasks' array via reading app-info sector
     // NOTE: You need to get some related arguments from bootblock first
+    if(tasknum > TASK_MAXNUM)
+    return;
+
+    uint32_t taskinfo_bytes=sizeof(task_info_t)*tasknum;
+    uint32_t taskinfo_sectors=NBYTES2SEC(taskinfo_bytes);
+
+    bios_sd_read((unsigned)taskinfo_buf,taskinfo_sectors,taskinfo_sector);
+    memcpy((uint8_t *)tasks,taskinfo_buf,taskinfo_bytes);
 }
 
 /************************************************************/
@@ -48,6 +57,10 @@ static void init_task_info(void)
 
 int main(void)
 {
+    //[p1-task4]
+    uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
+    uint16_t taskinfo_sector=*(volatile uint16_t *)0x502001f8;
+
     // Check whether .bss section is set to zero
     int check = bss_check();
 
@@ -55,7 +68,7 @@ int main(void)
     init_jmptab();
 
     // Init task information (〃'▽'〃)
-    init_task_info();
+    init_task_info(tasknum, taskinfo_sector);
 
     // Output 'Hello OS!', bss check result and OS version
     char output_str[] = "bss check: _ version: _\r\n";
@@ -93,49 +106,92 @@ int main(void)
     //   and then execute them.
 
     //[p1-task3]
-    while(1){
-        char *mystr1="Please input taskid: ";
-    char *mystr2="Taskid is invalid, please input again: ";
+    // while(1){
+    //     char *mystr1="Please input taskid: ";
+    // char *mystr2="Taskid is invalid, please input again: ";
     
-    int taskid=0;
-    int ch=0;
-    int has_digit=0;
-    int line_invalid=0;
-    uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
-
-    bios_putstr(mystr1);
+    // int taskid=0;
+    // int ch=0;
+    // int has_digit=0;
+    // int line_invalid=0;
     
+
+    // bios_putstr(mystr1);
+    
+    // while(1){
+    //     if((ch=bios_getchar())==-1)
+    //         continue;
+
+    //     if(ch>='0' && ch<='9'){
+    //         bios_putchar(ch);
+    //         if(!line_invalid){
+    //             taskid=taskid*10+(ch-'0');
+    //             has_digit=1;
+    //         }
+    //         continue;
+    //     }
+
+    //     if(ch=='\n'||ch=='\r'){
+    //         bios_putstr("\r\n");
+    //         if((taskid>=0)&&(taskid<tasknum)&&has_digit&&!line_invalid){
+    //             break;
+    //         }
+    //         bios_putstr(mystr2);
+    //         taskid = 0;
+    //         has_digit = 0;
+    //         line_invalid = 0;
+
+    //         continue;
+    //     }
+    //     bios_putchar(ch);
+    //     line_invalid=1;
+    // }
+    // uint64_t app_loc=load_task_img(taskid);
+    // void (*app_entry)(void)=(void (*)(void))app_loc;
+    // app_entry();
+    // }
+
+    char *mystr1="Please input taskname: ";
+    char *mystr2="Taskname is invalid, please input again: ";
+        
+
     while(1){
-        if((ch=bios_getchar())==-1)
-            continue;
-
-        if(ch>='0' && ch<='9'){
-            bios_putchar(ch);
-            if(!line_invalid){
-                taskid=taskid*10+(ch-'0');
-                has_digit=1;
-            }
-            continue;
-        }
-
-        if(ch=='\n'||ch=='\r'){
-            bios_putstr("\r\n");
-            if((taskid>=0)&&(taskid<tasknum)&&has_digit&&!line_invalid){
+        
+        int ch=0;
+        int len=0;
+        char taskname[32]={0};
+        bios_putstr(mystr1);
+        
+        while(1){
+            if((ch=bios_getchar())==-1){
+                continue;
+            }else if(ch=='\n'||ch=='\r'){
+                bios_putstr("\r\n");
+                if(len==0){
+                    bios_putstr(mystr2);
+                    continue;
+                }
+                taskname[len]='\0';
                 break;
+            }else{
+                taskname[len]=(char)ch;
+                len++;
+                bios_putchar(ch);
+                if(len>=32){
+                    bios_putstr("\r\nTaskname is too long, please input again: ");
+                    memset(taskname,0,sizeof(taskname));
+                    len=0;
+                }
             }
+            
+        }
+        uint64_t app_loc=load_task_img(taskname);
+        if(app_loc==0){
             bios_putstr(mystr2);
-            taskid = 0;
-            has_digit = 0;
-            line_invalid = 0;
-
             continue;
         }
-        bios_putchar(ch);
-        line_invalid=1;
-    }
-    uint64_t app_loc=load_task_img(taskid);
-    void (*app_entry)(void)=(void (*)(void))app_loc;
-    app_entry();
+        void (*app_entry)(void)=(void (*)(void))app_loc;
+        app_entry();
     }
     
 
