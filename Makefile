@@ -81,7 +81,12 @@ SRC_MAIN    = $(SRC_ARCH) $(SRC_INIT) $(SRC_BIOS) $(SRC_KERNEL) $(SRC_LIBS)
 
 ELF_BOOT    = $(DIR_BUILD)/bootblock
 ELF_MAIN    = $(DIR_BUILD)/main
+#[p1-task1~4]
 ELF_IMAGE   = $(DIR_BUILD)/image
+
+#[p1-task5]
+KERNEL_IMAGE = $(DIR_BUILD)/kernel_image
+APP_IMAGE = $(DIR_BUILD)/app_image
 
 # -----------------------------------------------------------------------
 # UCAS-OS User Source Files
@@ -112,9 +117,18 @@ dirs:
 clean:
 	rm -rf $(DIR_BUILD)
 
-floppy:
-	sudo fdisk -l $(DISK)
-	sudo dd if=$(DIR_BUILD)/image of=$(DISK)3 conv=notrunc
+#[p1-task1~4]
+# floppy:
+# 	sudo fdisk -l $(DISK)
+# 	sudo dd if=$(DIR_BUILD)/image of=$(DISK)3 conv=notrunc
+
+#[p1-task5]
+floppy: image
+        sudo fdisk -l $(DISK)
+        sudo dd if=$(KERNEL_IMAGE) of=$(DISK)3 bs=512 conv=notrunc
+        sudo dd if=$(APP_IMAGE) of=$(DISK)3 bs=512 seek=$$((($$(stat -c %s $(KERNEL_IMAGE)) + 511) / 512)) conv=notrunc
+
+
 
 asm: $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 	for elffile in $^; do $(OBJDUMP) -d $$elffile > $(notdir $$elffile).txt; done
@@ -163,5 +177,8 @@ $(ELF_CREATEIMAGE): $(SRC_CREATEIMAGE)
 
 image: $(ELF_CREATEIMAGE) $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 	cd $(DIR_BUILD) && ./$(<F) --extended $(filter-out $(<F), $(^F))
+#	[p1-task5]
+	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none
+	cat $(APP_IMAGE) >> $(ELF_IMAGE)
 
 .PHONY: image

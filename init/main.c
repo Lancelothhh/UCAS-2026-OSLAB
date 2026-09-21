@@ -58,14 +58,22 @@ static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
 int main(void)
 {
     //[p1-task4]
-    uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
-    uint16_t taskinfo_sector=*(volatile uint16_t *)0x502001f8;
+    // uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
+    // uint16_t taskinfo_sector=*(volatile uint16_t *)0x502001f8;
+
+    //[p1-task5]
+    unsigned short app_image_start_sector=*(unsigned short *)0x502001fa;
 
     // Check whether .bss section is set to zero
     int check = bss_check();
 
     // Init jump table provided by kernel and bios(ΦωΦ)
     init_jmptab();
+
+    //[p1-task5]
+    bios_sd_read((unsigned)taskinfo_buf,1, app_image_start_sector);
+    unsigned short taskinfo_sector=*(unsigned short *)taskinfo_buf+app_image_start_sector;
+    unsigned short tasknum=*(unsigned short *)(taskinfo_buf+2);
 
     // Init task information (〃'▽'〃)
     init_task_info(tasknum, taskinfo_sector);
@@ -151,6 +159,8 @@ int main(void)
     // app_entry();
     // }
 
+
+    //[p1-task4]
     char *mystr1="Please input taskname: ";
     char *mystr2="Taskname is invalid, please input again: ";
         
@@ -185,7 +195,7 @@ int main(void)
             }
             
         }
-        uint64_t app_loc=load_task_img(taskname);
+        uint64_t app_loc=load_task_img(taskname,tasknum);
         if(app_loc==0){
             bios_putstr(mystr2);
             continue;

@@ -5,6 +5,8 @@
 .equ kernel, 0x50201000
 // BIOS function entry (jump here to use BIOS APIs)
 .equ bios_func_entry, 0x50150000
+// app address
+.equ app,0x502001f6
 
 .text
 .global main
