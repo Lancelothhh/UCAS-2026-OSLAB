@@ -124,9 +124,9 @@ clean:
 
 #[p1-task5]
 floppy: image
-        sudo fdisk -l $(DISK)
-        sudo dd if=$(KERNEL_IMAGE) of=$(DISK)3 bs=512 conv=notrunc
-        sudo dd if=$(APP_IMAGE) of=$(DISK)3 bs=512 seek=$$((($$(stat -c %s $(KERNEL_IMAGE)) + 511) / 512)) conv=notrunc
+	sudo fdisk -l $(DISK)
+	sudo dd if=$(KERNEL_IMAGE) of=$(DISK)3 bs=512 conv=notrunc
+	sudo dd if=$(APP_IMAGE) of=$(DISK)3 bs=512 seek=$$((($$(stat -c %s $(KERNEL_IMAGE)) + 511) / 512)) conv=notrunc
 
 
 
@@ -175,10 +175,10 @@ elf: $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 $(ELF_CREATEIMAGE): $(SRC_CREATEIMAGE)
 	$(HOST_CC) $(SRC_CREATEIMAGE) -o $@ -ggdb -Wall
 
+ #	[p1-task5-last2]
 image: $(ELF_CREATEIMAGE) $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 	cd $(DIR_BUILD) && ./$(<F) --extended $(filter-out $(<F), $(^F))
-#	[p1-task5]
-	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none
+	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none    
 	cat $(APP_IMAGE) >> $(ELF_IMAGE)
 
 .PHONY: image
