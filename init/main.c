@@ -75,7 +75,7 @@ int main(void)
     unsigned short taskinfo_sector=*(unsigned short *)taskinfo_buf+app_image_start_sector;
     unsigned short tasknum=*(unsigned short *)(taskinfo_buf+2);
 
-    // Init task information (〃'▽'〃)
+    // Init task information (〃'▽'〃)`
     init_task_info(tasknum, taskinfo_sector);
 
     // Output 'Hello OS!', bss check result and OS version
