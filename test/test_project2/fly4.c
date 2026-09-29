@@ -35,9 +35,9 @@ int main(void)
 
             sys_move_cursor(i, j + 2);
             printf("%s", plane3);
-            // sys_yield();
+            sys_yield();
         }
-        // sys_yield();
+        sys_yield();
         sys_move_cursor(0, j);
         printf("%s", blank);
         sys_move_cursor(0, j + 1);

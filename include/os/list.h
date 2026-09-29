@@ -52,4 +52,49 @@ typedef list_node_t list_head;
 
 /* TODO: [p2-task1] implement your own list API */
 
+
+static inline int list_empty(const list_head *head){
+    return head->next == head;
+}
+
+static inline void list_add(list_node_t *node, list_head *head){
+    node->next = head->next;
+    node->prev = head;
+    head->next->prev = node;
+    head->next = node;
+}
+
+static inline void list_add_tail(list_node_t *node, list_head *head){
+    node->prev = head->prev;
+    node->next = head;
+    head->prev->next = node;
+    head->prev = node;
+}
+
+static inline void list_del(list_node_t *node){
+    node->prev->next = node->next;
+    node->next->prev = node->prev;
+    node->next = NULL;
+    node->prev = NULL;
+}
+
+static inline list_node_t *list_pop_front(list_head *head){
+    if(list_empty(head)){
+        return NULL;
+    }
+    list_node_t *node = head->next;
+    list_del(node);
+    return node;
+}
+
+static inline list_node_t *list_pop_back(list_head *head){
+    if(list_empty(head)){
+        return NULL;
+    }
+    list_node_t *node = head->prev;
+    list_del(node);
+    return node;
+}
+
+
 #endif

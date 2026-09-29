@@ -21,6 +21,11 @@ LIST_HEAD(sleep_queue);
 /* global process id */
 pid_t process_id = 1;
 
+pcb_t *list_node_to_pcb(list_node_t *node)
+{
+    return (pcb_t *)((char *)node - 2 * sizeof(reg_t));
+}
+
 void do_scheduler(void)
 {
     // TODO: [p2-task3] Check sleep queue to wake up PCBs
@@ -30,9 +35,23 @@ void do_scheduler(void)
     /************************************************************/
 
     // TODO: [p2-task1] Modify the current_running pointer.
-
+    pcb_t *prev=current_running;
+    if(prev->pid!=0){
+        prev->status=TASK_READY;
+        list_add_tail(&prev->list,&ready_queue);
+    } 
 
     // TODO: [p2-task1] switch_to current_running
+    list_node_t *node = list_pop_front(&ready_queue);
+
+    if(node==NULL)
+    return;
+
+    pcb_t *next=list_node_to_pcb(node);
+    next->status = TASK_RUNNING;
+    current_running=next;
+    switch_to(prev, next);
+
 
 }
 

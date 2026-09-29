@@ -42,9 +42,11 @@ static void init_jmptab(void)
     jmptab[MUTEX_INIT]      = (long (*)())do_mutex_lock_init;
     jmptab[MUTEX_ACQ]       = (long (*)())do_mutex_lock_acquire;
     jmptab[MUTEX_RELEASE]   = (long (*)())do_mutex_lock_release;
+    
 
     // TODO: [p2-task1] (S-core) initialize system call table.
-
+    jmptab[SCREEN_WRITE]    = (long (*)())screen_write;
+    jmptab[SCREEN_REFLUSH]  = (long (*)())screen_reflush;
 }
 
 static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
@@ -81,12 +83,47 @@ static void init_pcb_stack(
      */
     switchto_context_t *pt_switchto =
         (switchto_context_t *)((ptr_t)pt_regs - sizeof(switchto_context_t));
+    
+    pt_switchto->regs[0]=entry_point;
+    pt_switchto->regs[1]=user_stack;
+    for(int i=2;i<14;i++){
+        pt_switchto->regs[i]=0;
+    }
+    pcb->kernel_sp = (ptr_t)pt_switchto;
+    pcb->user_sp = user_stack;
+
+    
 
 }
 
 static void init_pcb(void)
 {
     /* TODO: [p2-task1] load needed tasks and init their corresponding PCB */
+    int mytasknum;
+    for(mytasknum=0;tasks[mytasknum].name[0]!='\0' && mytasknum < TASK_MAXNUM; mytasknum++);
+    int i;
+    for(i=0;i<mytasknum && mytasknum < TASK_MAXNUM;i++){
+        uint64_t app_loc=load_task_img(tasks[i].name,mytasknum);
+        if(app_loc==0){
+            printk("Load task %s failed!\n",tasks[i].name);
+            continue;
+        }
+        init_pcb_stack(
+            INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
+            INIT_USER_STACK + (i+1) * PAGE_SIZE,
+            app_loc,
+            &pcb[i]);
+        pcb[i].pid=i+1;
+        pcb[i].status=TASK_READY;
+        pcb[i].cursor_x=0;
+        pcb[i].cursor_y=0;
+        pcb[i].wakeup_time=0;
+        list_add_tail(&pcb[i].list,&ready_queue);
+        process_id++;
+    }
+    pid0_pcb.status=TASK_RUNNING;
+    current_running=&pid0_pcb;
+    
 
 
     /* TODO: [p2-task1] remember to initialize 'current_running' */
@@ -101,19 +138,9 @@ static void init_syscall(void)
 
 int main(void)
 {
-<<<<<<< HEAD
-    //[p1-task4]
-    // uint16_t tasknum=*(volatile uint16_t *)0x502001fa;
-    // uint16_t taskinfo_sector=*(volatile uint16_t *)0x502001f8;
-
     //[p1-task5]
     unsigned short app_image_start_sector=*(unsigned short *)0x502001fa;
 
-    // Check whether .bss section is set to zero
-    int check = bss_check();
-
-=======
->>>>>>> upstream/Project2
     // Init jump table provided by kernel and bios(ΦωΦ)
     init_jmptab();
 
@@ -125,16 +152,9 @@ int main(void)
     // Init task information (〃'▽'〃)`
     init_task_info(tasknum, taskinfo_sector);
 
-<<<<<<< HEAD
-    // Output 'Hello OS!', bss check result and OS version
-    char output_str[] = "bss check: _ version: _\r\n";
-    char output_val[2] = {0};
-    int i, output_val_pos = 0;
-=======
     // Init Process Control Blocks |•'-'•) ✧
     init_pcb();
     printk("> [INIT] PCB initialization succeeded.\n");
->>>>>>> upstream/Project2
 
     // Read CPU frequency (｡•ᴗ-)_
     time_base = bios_read_fdt(TIMEBASE);
@@ -157,120 +177,7 @@ int main(void)
 
     // TODO: [p2-task4] Setup timer interrupt and enable all interrupt globally
     // NOTE: The function of sstatus.sie is different from sie's
-    
-
-<<<<<<< HEAD
-    bios_putstr("Hello OS!\r\n");
-    bios_putstr(buf);
-    
-
-    //[p1-task2]
-    // char *mystr1 = "Please input a character: ";
-    // char *mystr2 = "\n\r";
-    // bios_putstr(mystr1);
-    // while(1){
-    //     int ch;
-    //     if((ch=bios_getchar())!=-1){
-    //         bios_putchar(ch);
-    //         bios_putstr(mystr2);
-    //     }
-    // }
-=======
->>>>>>> upstream/Project2
-
-    // TODO: Load tasks by either task id [p1-task3] or task name [p1-task4],
-    //   and then execute them.
-
-    //[p1-task3]
-    // while(1){
-    //     char *mystr1="Please input taskid: ";
-    // char *mystr2="Taskid is invalid, please input again: ";
-    
-    // int taskid=0;
-    // int ch=0;
-    // int has_digit=0;
-    // int line_invalid=0;
-    
-
-    // bios_putstr(mystr1);
-    
-    // while(1){
-    //     if((ch=bios_getchar())==-1)
-    //         continue;
-
-    //     if(ch>='0' && ch<='9'){
-    //         bios_putchar(ch);
-    //         if(!line_invalid){
-    //             taskid=taskid*10+(ch-'0');
-    //             has_digit=1;
-    //         }
-    //         continue;
-    //     }
-
-    //     if(ch=='\n'||ch=='\r'){
-    //         bios_putstr("\r\n");
-    //         if((taskid>=0)&&(taskid<tasknum)&&has_digit&&!line_invalid){
-    //             break;
-    //         }
-    //         bios_putstr(mystr2);
-    //         taskid = 0;
-    //         has_digit = 0;
-    //         line_invalid = 0;
-
-    //         continue;
-    //     }
-    //     bios_putchar(ch);
-    //     line_invalid=1;
-    // }
-    // uint64_t app_loc=load_task_img(taskid);
-    // void (*app_entry)(void)=(void (*)(void))app_loc;
-    // app_entry();
-    // }
-
-
-    //[p1-task4]
-    char *mystr1="Please input taskname: ";
-    char *mystr2="Taskname is invalid, please input again: ";
-        
-
-    while(1){
-        
-        int ch=0;
-        int len=0;
-        char taskname[32]={0};
-        bios_putstr(mystr1);
-        
-        while(1){
-            if((ch=bios_getchar())==-1){
-                continue;
-            }else if(ch=='\n'||ch=='\r'){
-                bios_putstr("\r\n");
-                if(len==0){
-                    bios_putstr(mystr2);
-                    continue;
-                }
-                taskname[len]='\0';
-                break;
-            }else{
-                taskname[len]=(char)ch;
-                len++;
-                bios_putchar(ch);
-                if(len>=32){
-                    bios_putstr("\r\nTaskname is too long, please input again: ");
-                    memset(taskname,0,sizeof(taskname));
-                    len=0;
-                }
-            }
-            
-        }
-        uint64_t app_loc=load_task_img(taskname,tasknum);
-        if(app_loc==0){
-            bios_putstr(mystr2);
-            continue;
-        }
-        void (*app_entry)(void)=(void (*)(void))app_loc;
-        app_entry();
-    }
+   
     
 
     // Infinite while loop, where CPU stays in a low-power state (QAQQQQQQQQQQQ)
