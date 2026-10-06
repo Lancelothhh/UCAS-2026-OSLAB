@@ -6,9 +6,9 @@ Disassembly of section .text:
 
 0000000052020000 <_start>:
     52020000:	00001297          	auipc	t0,0x1
-    52020004:	5f828293          	addi	t0,t0,1528 # 520215f8 <__BSS_END__>
+    52020004:	63028293          	addi	t0,t0,1584 # 52021630 <__BSS_END__>
     52020008:	00001317          	auipc	t1,0x1
-    5202000c:	5f030313          	addi	t1,t1,1520 # 520215f8 <__BSS_END__>
+    5202000c:	62830313          	addi	t1,t1,1576 # 52021630 <__BSS_END__>
     52020010:	00000397          	auipc	t2,0x0
     52020014:	ff038393          	addi	t2,t2,-16 # 52020000 <_start>
     52020018:	6e41                	lui	t3,0x10
@@ -47,9 +47,9 @@ Disassembly of section .text:
     5202005c:	853e                	mv	a0,a5
     5202005e:	625000ef          	jal	52020e82 <sys_move_cursor>
     52020062:	00001597          	auipc	a1,0x1
-    52020066:	4e658593          	addi	a1,a1,1254 # 52021548 <plane1>
+    52020066:	51e58593          	addi	a1,a1,1310 # 52021580 <plane1>
     5202006a:	00001517          	auipc	a0,0x1
-    5202006e:	f2650513          	addi	a0,a0,-218 # 52020f90 <sys_sleep+0x1e>
+    5202006e:	f5e50513          	addi	a0,a0,-162 # 52020fc8 <sys_sleep+0x18>
     52020072:	16f000ef          	jal	520209e0 <printf>
     52020076:	fe842783          	lw	a5,-24(s0)
     5202007a:	2785                	addiw	a5,a5,1
@@ -59,9 +59,9 @@ Disassembly of section .text:
     52020086:	853e                	mv	a0,a5
     52020088:	5fb000ef          	jal	52020e82 <sys_move_cursor>
     5202008c:	00001597          	auipc	a1,0x1
-    52020090:	4d458593          	addi	a1,a1,1236 # 52021560 <plane2>
+    52020090:	50c58593          	addi	a1,a1,1292 # 52021598 <plane2>
     52020094:	00001517          	auipc	a0,0x1
-    52020098:	efc50513          	addi	a0,a0,-260 # 52020f90 <sys_sleep+0x1e>
+    52020098:	f3450513          	addi	a0,a0,-204 # 52020fc8 <sys_sleep+0x18>
     5202009c:	145000ef          	jal	520209e0 <printf>
     520200a0:	fe842783          	lw	a5,-24(s0)
     520200a4:	2789                	addiw	a5,a5,2
@@ -71,9 +71,9 @@ Disassembly of section .text:
     520200b0:	853e                	mv	a0,a5
     520200b2:	5d1000ef          	jal	52020e82 <sys_move_cursor>
     520200b6:	00001597          	auipc	a1,0x1
-    520200ba:	4c258593          	addi	a1,a1,1218 # 52021578 <plane3>
+    520200ba:	4fa58593          	addi	a1,a1,1274 # 520215b0 <plane3>
     520200be:	00001517          	auipc	a0,0x1
-    520200c2:	ed250513          	addi	a0,a0,-302 # 52020f90 <sys_sleep+0x1e>
+    520200c2:	f0a50513          	addi	a0,a0,-246 # 52020fc8 <sys_sleep+0x18>
     520200c6:	11b000ef          	jal	520209e0 <printf>
     520200ca:	fe842783          	lw	a5,-24(s0)
     520200ce:	278d                	addiw	a5,a5,3
@@ -83,9 +83,9 @@ Disassembly of section .text:
     520200da:	853e                	mv	a0,a5
     520200dc:	5a7000ef          	jal	52020e82 <sys_move_cursor>
     520200e0:	00001597          	auipc	a1,0x1
-    520200e4:	4b058593          	addi	a1,a1,1200 # 52021590 <plane4>
+    520200e4:	4e858593          	addi	a1,a1,1256 # 520215c8 <plane4>
     520200e8:	00001517          	auipc	a0,0x1
-    520200ec:	ea850513          	addi	a0,a0,-344 # 52020f90 <sys_sleep+0x1e>
+    520200ec:	ee050513          	addi	a0,a0,-288 # 52020fc8 <sys_sleep+0x18>
     520200f0:	0f1000ef          	jal	520209e0 <printf>
     520200f4:	fe842783          	lw	a5,-24(s0)
     520200f8:	2791                	addiw	a5,a5,4
@@ -95,9 +95,9 @@ Disassembly of section .text:
     52020104:	853e                	mv	a0,a5
     52020106:	57d000ef          	jal	52020e82 <sys_move_cursor>
     5202010a:	00001597          	auipc	a1,0x1
-    5202010e:	49e58593          	addi	a1,a1,1182 # 520215a8 <plane5>
+    5202010e:	4d658593          	addi	a1,a1,1238 # 520215e0 <plane5>
     52020112:	00001517          	auipc	a0,0x1
-    52020116:	e7e50513          	addi	a0,a0,-386 # 52020f90 <sys_sleep+0x1e>
+    52020116:	eb650513          	addi	a0,a0,-330 # 52020fc8 <sys_sleep+0x18>
     5202011a:	0c7000ef          	jal	520209e0 <printf>
     5202011e:	fe842783          	lw	a5,-24(s0)
     52020122:	2795                	addiw	a5,a5,5
@@ -107,9 +107,9 @@ Disassembly of section .text:
     5202012e:	853e                	mv	a0,a5
     52020130:	553000ef          	jal	52020e82 <sys_move_cursor>
     52020134:	00001597          	auipc	a1,0x1
-    52020138:	48c58593          	addi	a1,a1,1164 # 520215c0 <plane6>
+    52020138:	4c458593          	addi	a1,a1,1220 # 520215f8 <plane6>
     5202013c:	00001517          	auipc	a0,0x1
-    52020140:	e5450513          	addi	a0,a0,-428 # 52020f90 <sys_sleep+0x1e>
+    52020140:	e8c50513          	addi	a0,a0,-372 # 52020fc8 <sys_sleep+0x18>
     52020144:	09d000ef          	jal	520209e0 <printf>
     52020148:	fe842783          	lw	a5,-24(s0)
     5202014c:	2799                	addiw	a5,a5,6
@@ -119,9 +119,9 @@ Disassembly of section .text:
     52020158:	853e                	mv	a0,a5
     5202015a:	529000ef          	jal	52020e82 <sys_move_cursor>
     5202015e:	00001597          	auipc	a1,0x1
-    52020162:	47a58593          	addi	a1,a1,1146 # 520215d8 <plane7>
+    52020162:	4b258593          	addi	a1,a1,1202 # 52021610 <plane7>
     52020166:	00001517          	auipc	a0,0x1
-    5202016a:	e2a50513          	addi	a0,a0,-470 # 52020f90 <sys_sleep+0x1e>
+    5202016a:	e6250513          	addi	a0,a0,-414 # 52020fc8 <sys_sleep+0x18>
     5202016e:	073000ef          	jal	520209e0 <printf>
     52020172:	fec42783          	lw	a5,-20(s0)
     52020176:	2785                	addiw	a5,a5,1
@@ -136,9 +136,9 @@ Disassembly of section .text:
     52020196:	4501                	li	a0,0
     52020198:	4eb000ef          	jal	52020e82 <sys_move_cursor>
     5202019c:	00001597          	auipc	a1,0x1
-    520201a0:	36458593          	addi	a1,a1,868 # 52021500 <blank>
+    520201a0:	39c58593          	addi	a1,a1,924 # 52021538 <blank>
     520201a4:	00001517          	auipc	a0,0x1
-    520201a8:	dec50513          	addi	a0,a0,-532 # 52020f90 <sys_sleep+0x1e>
+    520201a8:	e2450513          	addi	a0,a0,-476 # 52020fc8 <sys_sleep+0x18>
     520201ac:	035000ef          	jal	520209e0 <printf>
     520201b0:	fe842783          	lw	a5,-24(s0)
     520201b4:	2785                	addiw	a5,a5,1
@@ -147,9 +147,9 @@ Disassembly of section .text:
     520201ba:	4501                	li	a0,0
     520201bc:	4c7000ef          	jal	52020e82 <sys_move_cursor>
     520201c0:	00001597          	auipc	a1,0x1
-    520201c4:	34058593          	addi	a1,a1,832 # 52021500 <blank>
+    520201c4:	37858593          	addi	a1,a1,888 # 52021538 <blank>
     520201c8:	00001517          	auipc	a0,0x1
-    520201cc:	dc850513          	addi	a0,a0,-568 # 52020f90 <sys_sleep+0x1e>
+    520201cc:	e0050513          	addi	a0,a0,-512 # 52020fc8 <sys_sleep+0x18>
     520201d0:	011000ef          	jal	520209e0 <printf>
     520201d4:	fe842783          	lw	a5,-24(s0)
     520201d8:	2789                	addiw	a5,a5,2
@@ -158,9 +158,9 @@ Disassembly of section .text:
     520201de:	4501                	li	a0,0
     520201e0:	4a3000ef          	jal	52020e82 <sys_move_cursor>
     520201e4:	00001597          	auipc	a1,0x1
-    520201e8:	31c58593          	addi	a1,a1,796 # 52021500 <blank>
+    520201e8:	35458593          	addi	a1,a1,852 # 52021538 <blank>
     520201ec:	00001517          	auipc	a0,0x1
-    520201f0:	da450513          	addi	a0,a0,-604 # 52020f90 <sys_sleep+0x1e>
+    520201f0:	ddc50513          	addi	a0,a0,-548 # 52020fc8 <sys_sleep+0x18>
     520201f4:	7ec000ef          	jal	520209e0 <printf>
     520201f8:	fe842783          	lw	a5,-24(s0)
     520201fc:	278d                	addiw	a5,a5,3
@@ -169,9 +169,9 @@ Disassembly of section .text:
     52020202:	4501                	li	a0,0
     52020204:	47f000ef          	jal	52020e82 <sys_move_cursor>
     52020208:	00001597          	auipc	a1,0x1
-    5202020c:	2f858593          	addi	a1,a1,760 # 52021500 <blank>
+    5202020c:	33058593          	addi	a1,a1,816 # 52021538 <blank>
     52020210:	00001517          	auipc	a0,0x1
-    52020214:	d8050513          	addi	a0,a0,-640 # 52020f90 <sys_sleep+0x1e>
+    52020214:	db850513          	addi	a0,a0,-584 # 52020fc8 <sys_sleep+0x18>
     52020218:	7c8000ef          	jal	520209e0 <printf>
     5202021c:	fe842783          	lw	a5,-24(s0)
     52020220:	2791                	addiw	a5,a5,4
@@ -180,9 +180,9 @@ Disassembly of section .text:
     52020226:	4501                	li	a0,0
     52020228:	45b000ef          	jal	52020e82 <sys_move_cursor>
     5202022c:	00001597          	auipc	a1,0x1
-    52020230:	2d458593          	addi	a1,a1,724 # 52021500 <blank>
+    52020230:	30c58593          	addi	a1,a1,780 # 52021538 <blank>
     52020234:	00001517          	auipc	a0,0x1
-    52020238:	d5c50513          	addi	a0,a0,-676 # 52020f90 <sys_sleep+0x1e>
+    52020238:	d9450513          	addi	a0,a0,-620 # 52020fc8 <sys_sleep+0x18>
     5202023c:	7a4000ef          	jal	520209e0 <printf>
     52020240:	fe842783          	lw	a5,-24(s0)
     52020244:	2795                	addiw	a5,a5,5
@@ -191,9 +191,9 @@ Disassembly of section .text:
     5202024a:	4501                	li	a0,0
     5202024c:	437000ef          	jal	52020e82 <sys_move_cursor>
     52020250:	00001597          	auipc	a1,0x1
-    52020254:	2b058593          	addi	a1,a1,688 # 52021500 <blank>
+    52020254:	2e858593          	addi	a1,a1,744 # 52021538 <blank>
     52020258:	00001517          	auipc	a0,0x1
-    5202025c:	d3850513          	addi	a0,a0,-712 # 52020f90 <sys_sleep+0x1e>
+    5202025c:	d7050513          	addi	a0,a0,-656 # 52020fc8 <sys_sleep+0x18>
     52020260:	780000ef          	jal	520209e0 <printf>
     52020264:	fe842783          	lw	a5,-24(s0)
     52020268:	2799                	addiw	a5,a5,6
@@ -202,9 +202,9 @@ Disassembly of section .text:
     5202026e:	4501                	li	a0,0
     52020270:	413000ef          	jal	52020e82 <sys_move_cursor>
     52020274:	00001597          	auipc	a1,0x1
-    52020278:	28c58593          	addi	a1,a1,652 # 52021500 <blank>
+    52020278:	2c458593          	addi	a1,a1,708 # 52021538 <blank>
     5202027c:	00001517          	auipc	a0,0x1
-    52020280:	d1450513          	addi	a0,a0,-748 # 52020f90 <sys_sleep+0x1e>
+    52020280:	d4c50513          	addi	a0,a0,-692 # 52020fc8 <sys_sleep+0x18>
     52020284:	75c000ef          	jal	520209e0 <printf>
     52020288:	b3d1                	j	5202004c <main+0xe>
 
@@ -1277,78 +1277,101 @@ Disassembly of section .text:
     52020efe:	8082                	ret
 
 0000000052020f00 <sys_mutex_init>:
-    52020f00:	1101                	addi	sp,sp,-32
-    52020f02:	ec06                	sd	ra,24(sp)
-    52020f04:	e822                	sd	s0,16(sp)
-    52020f06:	1000                	addi	s0,sp,32
+    52020f00:	7179                	addi	sp,sp,-48
+    52020f02:	f406                	sd	ra,40(sp)
+    52020f04:	f022                	sd	s0,32(sp)
+    52020f06:	1800                	addi	s0,sp,48
     52020f08:	87aa                	mv	a5,a0
-    52020f0a:	fef42623          	sw	a5,-20(s0)
-    52020f0e:	4781                	li	a5,0
-    52020f10:	853e                	mv	a0,a5
-    52020f12:	60e2                	ld	ra,24(sp)
-    52020f14:	6442                	ld	s0,16(sp)
-    52020f16:	6105                	addi	sp,sp,32
-    52020f18:	8082                	ret
+    52020f0a:	fcf42e23          	sw	a5,-36(s0)
+    52020f0e:	fdc42583          	lw	a1,-36(s0)
+    52020f12:	4781                	li	a5,0
+    52020f14:	4701                	li	a4,0
+    52020f16:	4681                	li	a3,0
+    52020f18:	4601                	li	a2,0
+    52020f1a:	452d                	li	a0,11
+    52020f1c:	eb5ff0ef          	jal	52020dd0 <call_jmptab>
+    52020f20:	87aa                	mv	a5,a0
+    52020f22:	fef42623          	sw	a5,-20(s0)
+    52020f26:	fec42783          	lw	a5,-20(s0)
+    52020f2a:	853e                	mv	a0,a5
+    52020f2c:	70a2                	ld	ra,40(sp)
+    52020f2e:	7402                	ld	s0,32(sp)
+    52020f30:	6145                	addi	sp,sp,48
+    52020f32:	8082                	ret
 
-0000000052020f1a <sys_mutex_acquire>:
-    52020f1a:	1101                	addi	sp,sp,-32
-    52020f1c:	ec06                	sd	ra,24(sp)
-    52020f1e:	e822                	sd	s0,16(sp)
-    52020f20:	1000                	addi	s0,sp,32
-    52020f22:	87aa                	mv	a5,a0
-    52020f24:	fef42623          	sw	a5,-20(s0)
-    52020f28:	0001                	nop
-    52020f2a:	60e2                	ld	ra,24(sp)
-    52020f2c:	6442                	ld	s0,16(sp)
-    52020f2e:	6105                	addi	sp,sp,32
-    52020f30:	8082                	ret
-
-0000000052020f32 <sys_mutex_release>:
-    52020f32:	1101                	addi	sp,sp,-32
-    52020f34:	ec06                	sd	ra,24(sp)
-    52020f36:	e822                	sd	s0,16(sp)
-    52020f38:	1000                	addi	s0,sp,32
-    52020f3a:	87aa                	mv	a5,a0
-    52020f3c:	fef42623          	sw	a5,-20(s0)
-    52020f40:	0001                	nop
-    52020f42:	60e2                	ld	ra,24(sp)
-    52020f44:	6442                	ld	s0,16(sp)
-    52020f46:	6105                	addi	sp,sp,32
-    52020f48:	8082                	ret
-
-0000000052020f4a <sys_get_timebase>:
-    52020f4a:	1141                	addi	sp,sp,-16
-    52020f4c:	e406                	sd	ra,8(sp)
-    52020f4e:	e022                	sd	s0,0(sp)
-    52020f50:	0800                	addi	s0,sp,16
-    52020f52:	4781                	li	a5,0
-    52020f54:	853e                	mv	a0,a5
-    52020f56:	60a2                	ld	ra,8(sp)
-    52020f58:	6402                	ld	s0,0(sp)
-    52020f5a:	0141                	addi	sp,sp,16
+0000000052020f34 <sys_mutex_acquire>:
+    52020f34:	1101                	addi	sp,sp,-32
+    52020f36:	ec06                	sd	ra,24(sp)
+    52020f38:	e822                	sd	s0,16(sp)
+    52020f3a:	1000                	addi	s0,sp,32
+    52020f3c:	87aa                	mv	a5,a0
+    52020f3e:	fef42623          	sw	a5,-20(s0)
+    52020f42:	fec42583          	lw	a1,-20(s0)
+    52020f46:	4781                	li	a5,0
+    52020f48:	4701                	li	a4,0
+    52020f4a:	4681                	li	a3,0
+    52020f4c:	4601                	li	a2,0
+    52020f4e:	4531                	li	a0,12
+    52020f50:	e81ff0ef          	jal	52020dd0 <call_jmptab>
+    52020f54:	0001                	nop
+    52020f56:	60e2                	ld	ra,24(sp)
+    52020f58:	6442                	ld	s0,16(sp)
+    52020f5a:	6105                	addi	sp,sp,32
     52020f5c:	8082                	ret
 
-0000000052020f5e <sys_get_tick>:
-    52020f5e:	1141                	addi	sp,sp,-16
-    52020f60:	e406                	sd	ra,8(sp)
-    52020f62:	e022                	sd	s0,0(sp)
-    52020f64:	0800                	addi	s0,sp,16
-    52020f66:	4781                	li	a5,0
-    52020f68:	853e                	mv	a0,a5
-    52020f6a:	60a2                	ld	ra,8(sp)
-    52020f6c:	6402                	ld	s0,0(sp)
-    52020f6e:	0141                	addi	sp,sp,16
-    52020f70:	8082                	ret
+0000000052020f5e <sys_mutex_release>:
+    52020f5e:	1101                	addi	sp,sp,-32
+    52020f60:	ec06                	sd	ra,24(sp)
+    52020f62:	e822                	sd	s0,16(sp)
+    52020f64:	1000                	addi	s0,sp,32
+    52020f66:	87aa                	mv	a5,a0
+    52020f68:	fef42623          	sw	a5,-20(s0)
+    52020f6c:	fec42583          	lw	a1,-20(s0)
+    52020f70:	4781                	li	a5,0
+    52020f72:	4701                	li	a4,0
+    52020f74:	4681                	li	a3,0
+    52020f76:	4601                	li	a2,0
+    52020f78:	4535                	li	a0,13
+    52020f7a:	e57ff0ef          	jal	52020dd0 <call_jmptab>
+    52020f7e:	0001                	nop
+    52020f80:	60e2                	ld	ra,24(sp)
+    52020f82:	6442                	ld	s0,16(sp)
+    52020f84:	6105                	addi	sp,sp,32
+    52020f86:	8082                	ret
 
-0000000052020f72 <sys_sleep>:
-    52020f72:	1101                	addi	sp,sp,-32
-    52020f74:	ec06                	sd	ra,24(sp)
-    52020f76:	e822                	sd	s0,16(sp)
-    52020f78:	1000                	addi	s0,sp,32
-    52020f7a:	87aa                	mv	a5,a0
-    52020f7c:	fef42623          	sw	a5,-20(s0)
-    52020f80:	0001                	nop
-    52020f82:	60e2                	ld	ra,24(sp)
-    52020f84:	6442                	ld	s0,16(sp)
-    52020f86:	6105                	addi	sp,sp,32
-    52020f88:	8082                	ret
+0000000052020f88 <sys_get_timebase>:
+    52020f88:	1141                	addi	sp,sp,-16
+    52020f8a:	e406                	sd	ra,8(sp)
+    52020f8c:	e022                	sd	s0,0(sp)
+    52020f8e:	0800                	addi	s0,sp,16
+    52020f90:	4781                	li	a5,0
+    52020f92:	853e                	mv	a0,a5
+    52020f94:	60a2                	ld	ra,8(sp)
+    52020f96:	6402                	ld	s0,0(sp)
+    52020f98:	0141                	addi	sp,sp,16
+    52020f9a:	8082                	ret
+
+0000000052020f9c <sys_get_tick>:
+    52020f9c:	1141                	addi	sp,sp,-16
+    52020f9e:	e406                	sd	ra,8(sp)
+    52020fa0:	e022                	sd	s0,0(sp)
+    52020fa2:	0800                	addi	s0,sp,16
+    52020fa4:	4781                	li	a5,0
+    52020fa6:	853e                	mv	a0,a5
+    52020fa8:	60a2                	ld	ra,8(sp)
+    52020faa:	6402                	ld	s0,0(sp)
+    52020fac:	0141                	addi	sp,sp,16
+    52020fae:	8082                	ret
+
+0000000052020fb0 <sys_sleep>:
+    52020fb0:	1101                	addi	sp,sp,-32
+    52020fb2:	ec06                	sd	ra,24(sp)
+    52020fb4:	e822                	sd	s0,16(sp)
+    52020fb6:	1000                	addi	s0,sp,32
+    52020fb8:	87aa                	mv	a5,a0
+    52020fba:	fef42623          	sw	a5,-20(s0)
+    52020fbe:	0001                	nop
+    52020fc0:	60e2                	ld	ra,24(sp)
+    52020fc2:	6442                	ld	s0,16(sp)
+    52020fc4:	6105                	addi	sp,sp,32
+    52020fc6:	8082                	ret

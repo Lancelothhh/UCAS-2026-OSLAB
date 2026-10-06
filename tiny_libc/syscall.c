@@ -46,19 +46,22 @@ int sys_mutex_init(int key)
 {
     /* TODO: [p2-task2] call call_jmptab to implement sys_mutex_init */
     /* TODO: [p2-task3] call invoke_syscall to implement sys_mutex_init */
-    return 0;
+    int ret_key=call_jmptab(MUTEX_INIT,key,0,0,0,0);
+    return ret_key;
 }
 
 void sys_mutex_acquire(int mutex_idx)
 {
     /* TODO: [p2-task2] call call_jmptab to implement sys_mutex_acquire */
     /* TODO: [p2-task3] call invoke_syscall to implement sys_mutex_acquire */
+    call_jmptab(MUTEX_ACQ,mutex_idx,0,0,0,0);
 }
 
 void sys_mutex_release(int mutex_idx)
 {
     /* TODO: [p2-task2] call call_jmptab to implement sys_mutex_release */
     /* TODO: [p2-task3] call invoke_syscall to implement sys_mutex_release */
+    call_jmptab(MUTEX_RELEASE,mutex_idx,0,0,0,0);
 }
 
 long sys_get_timebase(void)

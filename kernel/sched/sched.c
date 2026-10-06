@@ -36,10 +36,10 @@ void do_scheduler(void)
 
     // TODO: [p2-task1] Modify the current_running pointer.
     pcb_t *prev=current_running;
-    if(prev->pid!=0){
+    if(prev->pid!=0&&prev->status==TASK_RUNNING){
         prev->status=TASK_READY;
         list_add_tail(&prev->list,&ready_queue);
-    } 
+    }
 
     // TODO: [p2-task1] switch_to current_running
     list_node_t *node = list_pop_front(&ready_queue);
@@ -67,9 +67,17 @@ void do_sleep(uint32_t sleep_time)
 void do_block(list_node_t *pcb_node, list_head *queue)
 {
     // TODO: [p2-task2] block the pcb task into the block queue
+    pcb_t *blocked_pcb=list_node_to_pcb(pcb_node);
+    blocked_pcb->status=TASK_BLOCKED;
+    list_add_tail(pcb_node,queue);
+    do_scheduler();
 }
 
 void do_unblock(list_node_t *pcb_node)
 {
     // TODO: [p2-task2] unblock the `pcb` from the block queue
+    pcb_t *unblocked_pcb=list_node_to_pcb(pcb_node);
+    unblocked_pcb->status=TASK_READY;
+    list_del(pcb_node);
+    list_add_tail(pcb_node,&ready_queue);
 }
