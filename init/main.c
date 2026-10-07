@@ -75,6 +75,18 @@ static void init_pcb_stack(
       */
     regs_context_t *pt_regs =
         (regs_context_t *)(kernel_stack - sizeof(regs_context_t));
+    
+    for(int i=0;i<32;i++){
+        pt_regs->regs[i]=0;
+    }
+    pt_regs->regs[2]=user_stack;
+    pt_regs->regs[4]=(long)pcb;
+    pt_regs->sepc=entry_point;
+    pt_regs->sbadaddr=0;
+    pt_regs->scause=0;
+    pt_regs->sstatus=SR_SPIE;
+    pt_regs->sstatus=pt_regs->sstatus & ~SR_SPP ;
+
 
 
     /* TODO: [p2-task1] set sp to simulate just returning from switch_to
@@ -84,8 +96,8 @@ static void init_pcb_stack(
     switchto_context_t *pt_switchto =
         (switchto_context_t *)((ptr_t)pt_regs - sizeof(switchto_context_t));
     
-    pt_switchto->regs[0]=entry_point;
-    pt_switchto->regs[1]=user_stack;
+    pt_switchto->regs[0]=(reg_t)ret_from_exception;
+    pt_switchto->regs[1]=(ptr_t)pt_regs;
     for(int i=2;i<14;i++){
         pt_switchto->regs[i]=0;
     }
@@ -133,6 +145,18 @@ static void init_pcb(void)
 static void init_syscall(void)
 {
     // TODO: [p2-task3] initialize system call table.
+    memset((void *)syscall, 0, sizeof(syscall));
+
+    syscall[SYSCALL_SLEEP]        = (long (*)())do_sleep;
+    syscall[SYSCALL_YIELD]        = (long (*)())do_scheduler;
+    syscall[SYSCALL_WRITE]        = (long (*)())screen_write;
+    syscall[SYSCALL_CURSOR]       = (long (*)())screen_move_cursor;
+    syscall[SYSCALL_REFLUSH]      = (long (*)())screen_reflush;
+    syscall[SYSCALL_GET_TIMEBASE] = (long (*)())get_time_base;
+    syscall[SYSCALL_GET_TICK]     = (long (*)())get_ticks;
+    syscall[SYSCALL_LOCK_INIT]    = (long (*)())do_mutex_lock_init;
+    syscall[SYSCALL_LOCK_ACQ]     = (long (*)())do_mutex_lock_acquire;
+    syscall[SYSCALL_LOCK_RELEASE] = (long (*)())do_mutex_lock_release;
 }
 /************************************************************/
 

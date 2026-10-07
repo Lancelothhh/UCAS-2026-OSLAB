@@ -1,0 +1,19 @@
+{
+    "configurations": [
+        {
+            "name": "Linux",
+            "includePath": [
+                "${workspaceFolder}/tiny_libc/include",
+                "${workspaceFolder}/include",
+                "${workspaceFolder}/arch/riscv/include",
+                "${workspaceFolder}/drivers"
+            ],
+            "defines": [],
+            "compilerPath": "/opt/riscv64-linux/bin/riscv64-unknown-linux-gnu-gcc",
+            "cStandard": "gnu11",
+            "cppStandard": "gnu++17",
+            "intelliSenseMode": "linux-gcc-x64"
+        }
+    ],
+    "version": 4
+}

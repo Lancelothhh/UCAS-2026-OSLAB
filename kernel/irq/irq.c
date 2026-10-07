@@ -14,6 +14,28 @@ void interrupt_helper(regs_context_t *regs, uint64_t stval, uint64_t scause)
 {
     // TODO: [p2-task3] & [p2-task4] interrupt handler.
     // call corresponding handler by the value of `scause`
+    uint64_t isinterrupt=scause>>63;
+    if(isinterrupt){
+        uint64_t cause = scause & 0x7FFFFFFFFFFFFFFF;
+        if(cause<IRQC_COUNT){
+            handler_t handler=irq_table[cause];
+            if(handler!=NULL){
+                handler(regs,stval,scause);
+            }
+        }else{
+                handle_other(regs,stval,scause);
+            }
+    }else{
+        uint64_t cause = scause;
+        if(cause<EXCC_COUNT){
+            handler_t handler=exc_table[cause];
+            if(handler!=NULL){
+                handler(regs,stval,scause);
+            }
+        }else{
+            handle_other(regs,stval,scause);
+        }
+    }
 }
 
 void handle_irq_timer(regs_context_t *regs, uint64_t stval, uint64_t scause)
@@ -26,6 +48,14 @@ void init_exception()
 {
     /* TODO: [p2-task3] initialize exc_table */
     /* NOTE: handle_syscall, handle_other, etc.*/
+    for(int i=0;i<EXCC_COUNT;i++){
+        exc_table[i]=handle_other;
+    }
+    exc_table[EXCC_SYSCALL]=handle_syscall;
+    for(int i=0;i<IRQC_COUNT;i++){
+        irq_table[i]=handle_other;
+    }
+    setup_exception();
 
     /* TODO: [p2-task4] initialize irq_table */
     /* NOTE: handle_int, handle_other, etc.*/

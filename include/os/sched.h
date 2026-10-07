@@ -104,6 +104,7 @@ extern const ptr_t pid0_stack;
 extern void switch_to(pcb_t *prev, pcb_t *next);
 void do_scheduler(void);
 void do_sleep(uint32_t);
+pcb_t *list_node_to_pcb(list_node_t *node);
 
 void do_block(list_node_t *, list_head *queue);
 void do_unblock(list_node_t *);

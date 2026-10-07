@@ -29,6 +29,7 @@ pcb_t *list_node_to_pcb(list_node_t *node)
 void do_scheduler(void)
 {
     // TODO: [p2-task3] Check sleep queue to wake up PCBs
+    check_sleeping();
 
     /************************************************************/
     /* Do not touch this comment. Reserved for future projects. */
@@ -62,6 +63,9 @@ void do_sleep(uint32_t sleep_time)
     // 1. block the current_running
     // 2. set the wake up time for the blocked task
     // 3. reschedule because the current_running is blocked.
+    uint64_t cur_time=get_timer();
+    current_running->wakeup_time=cur_time+sleep_time;
+    do_block(&current_running->list,&sleep_queue);
 }
 
 void do_block(list_node_t *pcb_node, list_head *queue)
