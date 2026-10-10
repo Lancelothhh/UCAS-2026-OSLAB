@@ -6,7 +6,14 @@ ENTRY(setup_exception)
   /* TODO: [p2-task3] save exception_handler_entry into STVEC */
   la t0, exception_handler_entry
   csrw CSR_STVEC, t0
-  jr ra
+
   /* TODO: [p2-task4] enable interrupts globally */
+  csrr t0, CSR_SSTATUS
+  li t1,SR_SIE
+  or t0, t0, t1
+  csrw CSR_SSTATUS, t0
+
+  jr ra
+  
 
 ENDPROC(setup_exception)
