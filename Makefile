@@ -105,13 +105,11 @@ SRC_LIBC    = $(wildcard ./tiny_libc/*.c)
 OBJ_LIBC    = $(patsubst %.c, %.o, $(foreach file, $(SRC_LIBC), $(DIR_BUILD)/$(notdir $(file))))
 LIB_TINYC   = $(DIR_BUILD)/libtinyc.a
 
-SRC_USER = $(DIR_TEST_PROJ)/lock1.c \
-           $(DIR_TEST_PROJ)/lock2.c \
-           $(DIR_TEST_PROJ)/fly.c   \
-		   $(DIR_TEST_PROJ)/print1.c\
-		   $(DIR_TEST_PROJ)/print2.c\
-		   $(DIR_TEST_PROJ)/sleep.c\
-		   $(DIR_TEST_PROJ)/timer.c
+SRC_USER = $(DIR_TEST_PROJ)/fly1.c \
+           $(DIR_TEST_PROJ)/fly2.c \
+		   $(DIR_TEST_PROJ)/fly3.c \
+		   $(DIR_TEST_PROJ)/fly4.c \
+           $(DIR_TEST_PROJ)/fly5.c 
 ELF_USER    = $(patsubst %.c, %, $(foreach file, $(SRC_USER), $(DIR_BUILD)/$(notdir $(file))))
 
 # -----------------------------------------------------------------------

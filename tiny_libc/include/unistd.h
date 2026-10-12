@@ -14,6 +14,9 @@ int sys_mutex_init(int key);
 void sys_mutex_acquire(int mutex_idx);
 void sys_mutex_release(int mutex_idx);
 
+//[p2-task5]
+void sys_set_sche_workload(uint32_t workload);
+
 /************************************************************/
 /* Do not touch this comment. Reserved for future projects. */
 /************************************************************/

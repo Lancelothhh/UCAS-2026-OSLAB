@@ -85,6 +85,11 @@ typedef struct pcb
     /* time(seconds) to wake up sleeping PCB */
     uint64_t wakeup_time;
 
+    //[p2-task5] workload for scheduling
+    uint32_t cur_workload;
+    uint32_t workload_valid;
+    uint64_t total_progress;
+
 } pcb_t;
 
 /* ready queue to run */
@@ -105,6 +110,10 @@ extern void switch_to(pcb_t *prev, pcb_t *next);
 void do_scheduler(void);
 void do_sleep(uint32_t);
 pcb_t *list_node_to_pcb(list_node_t *node);
+
+//[p2-task5]
+void do_set_sche_workload(uint32_t workload);
+void scan_sub();
 
 void do_block(list_node_t *, list_head *queue);
 void do_unblock(list_node_t *);

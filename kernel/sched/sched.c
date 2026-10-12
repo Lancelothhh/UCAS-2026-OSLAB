@@ -42,14 +42,32 @@ void do_scheduler(void)
         list_add_tail(&prev->list,&ready_queue);
     }
 
-    // TODO: [p2-task1] switch_to current_running
-    list_node_t *node = list_pop_front(&ready_queue);
+    // // TODO: [p2-task1] switch_to current_running
+    // list_node_t *node = list_pop_front(&ready_queue);
 
-    if(node==NULL)
-    return;
+    // if(node==NULL)
+    // return;
 
-    pcb_t *next=list_node_to_pcb(node);
-    next->status = TASK_RUNNING;
+    // pcb_t *next=list_node_to_pcb(node);
+    // next->status = TASK_RUNNING;
+    // current_running=next;
+
+    //[p2-task5]
+    pcb_t *next=NULL;
+    for(list_node_t *node=ready_queue.next;node!=&ready_queue;node=node->next){
+        pcb_t *pcb=list_node_to_pcb(node);
+        if(pcb->workload_valid==0){
+            next=pcb;
+            break;
+        }
+        if(next==NULL||(pcb->total_progress)<(next->total_progress)){
+            next=pcb;
+        }
+    }
+    if(next==NULL)
+        return;
+    list_del(&next->list);
+    next->status=TASK_RUNNING;
     current_running=next;
     switch_to(prev, next);
 
@@ -84,4 +102,44 @@ void do_unblock(list_node_t *pcb_node)
     unblocked_pcb->status=TASK_READY;
     list_del(pcb_node);
     list_add_tail(pcb_node,&ready_queue);
+}
+
+//[p2-task5]
+void scan_sub(){
+    uint64_t min_total_progress=0;
+    for(pcb_t *p=&pcb[0];p<&pcb[NUM_MAX_TASK];p++){
+        if(p->status==TASK_EXITED || p->workload_valid==0 ||p->pid==0){
+            continue;
+        }
+        if(min_total_progress==0 || p->total_progress<min_total_progress){
+            min_total_progress=p->total_progress;
+        }
+    }
+    if(min_total_progress>0x7FFFFFFFFFFFFFFF){
+        for(pcb_t *p=&pcb[0];p<&pcb[NUM_MAX_TASK];p++){
+            if(p->status==TASK_EXITED || p->workload_valid==0 ||p->pid==0){
+                continue;
+            }
+            p->total_progress-=min_total_progress;
+        }
+    }
+}
+
+void do_set_sche_workload(uint32_t workload){
+    if(current_running->pid==0){
+        return;
+    }
+    if(current_running->workload_valid==0){
+        current_running->cur_workload=workload;
+        current_running->workload_valid=1;
+        current_running->total_progress=0;
+        return;
+    }
+    if(workload<current_running->cur_workload){
+        current_running->total_progress+=current_running->cur_workload-workload;
+        current_running->cur_workload=workload;
+    }else if(workload>current_running->cur_workload){
+        current_running->cur_workload=workload;
+    }
+    scan_sub();
 }

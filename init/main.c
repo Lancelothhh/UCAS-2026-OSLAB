@@ -130,6 +130,9 @@ static void init_pcb(void)
         pcb[i].cursor_x=0;
         pcb[i].cursor_y=0;
         pcb[i].wakeup_time=0;
+        pcb[i].cur_workload=0;
+        pcb[i].workload_valid=0;
+        pcb[i].total_progress=0;
         list_add_tail(&pcb[i].list,&ready_queue);
         process_id++;
     }
@@ -157,6 +160,9 @@ static void init_syscall(void)
     syscall[SYSCALL_LOCK_INIT]    = (long (*)())do_mutex_lock_init;
     syscall[SYSCALL_LOCK_ACQ]     = (long (*)())do_mutex_lock_acquire;
     syscall[SYSCALL_LOCK_RELEASE] = (long (*)())do_mutex_lock_release;
+
+    //[p2-task5]
+    syscall[SYSCALL_SET_SCHE_WORKLOAD] = (long (*)())do_set_sche_workload;
 }
 /************************************************************/
 
