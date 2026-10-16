@@ -45,8 +45,8 @@ static void init_jmptab(void)
     
 
     // TODO: [p2-task1] (S-core) initialize system call table.
-    jmptab[SCREEN_WRITE]    = (long (*)())screen_write;
-    jmptab[SCREEN_REFLUSH]  = (long (*)())screen_reflush;
+    jmptab[WRITE]    = (long (*)())screen_write;
+    jmptab[REFLUSH]  = (long (*)())screen_reflush;
 }
 
 static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)

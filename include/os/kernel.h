@@ -20,8 +20,8 @@ typedef enum {
     MUTEX_INIT,
     MUTEX_ACQ,
     MUTEX_RELEASE,
-    SCREEN_WRITE,
-    SCREEN_REFLUSH,
+    WRITE,
+    REFLUSH,
     NUM_ENTRIES
     
 } jmptab_idx_t;
