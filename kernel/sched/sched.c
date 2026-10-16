@@ -42,7 +42,7 @@ void do_scheduler(void)
         list_add_tail(&prev->list,&ready_queue);
     }
 
-    // // TODO: [p2-task1] switch_to current_running
+    // TODO: [p2-task1] switch_to current_running
     // list_node_t *node = list_pop_front(&ready_queue);
 
     // if(node==NULL)
