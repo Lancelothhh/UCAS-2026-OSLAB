@@ -64,7 +64,7 @@ static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
 }
 
 /************************************************************/
-static void init_pcb_stack(
+void init_pcb_stack(
     ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point,
     pcb_t *pcb)
 {
@@ -163,6 +163,16 @@ static void init_syscall(void)
 
     //[p2-task5]
     syscall[SYSCALL_SET_SCHE_WORKLOAD] = (long (*)())do_set_sche_workload;
+
+    //[p3-task1]
+    syscall[SYSCALL_EXEC] = (long (*)())do_exec;
+    syscall[SYSCALL_EXIT] = (long (*)())do_exit;
+    syscall[SYSCALL_KILL] = (long (*)())do_kill;
+    syscall[SYSCALL_WAITPID] = (long (*)())do_waitpid;
+    syscall[SYSCALL_GETPID] = (long (*)())do_getpid;
+    syscall[SYSCALL_PS] = (long (*)())do_process_show;
+    syscall[SYSCALL_READCH] = (long (*)())bios_getchar;
+    syscall[SYSCALL_CLEAR] = (long (*)())screen_clear;
 }
 /************************************************************/
 
