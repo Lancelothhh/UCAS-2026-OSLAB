@@ -2,7 +2,10 @@
 #include <os/lock.h>
 #include <os/sched.h>
 #include <os/time.h>
+#include <os/string.h>
 #include <os/mm.h>
+#include <os/loader.h>
+#include <os/task.h>
 #include <screen.h>
 #include <printk.h>
 #include <assert.h>
@@ -43,32 +46,32 @@ void do_scheduler(void)
     }
 
     // TODO: [p2-task1] switch_to current_running
-    // list_node_t *node = list_pop_front(&ready_queue);
+    list_node_t *node = list_pop_front(&ready_queue);
 
-    // if(node==NULL)
-    // return;
+    if(node==NULL)
+    return;
 
-    // pcb_t *next=list_node_to_pcb(node);
-    // next->status = TASK_RUNNING;
-    // current_running=next;
+    pcb_t *next=list_node_to_pcb(node);
+    next->status = TASK_RUNNING;
+    current_running=next;
 
     //[p2-task5]
-    pcb_t *next=NULL;
-    for(list_node_t *node=ready_queue.next;node!=&ready_queue;node=node->next){
-        pcb_t *pcb=list_node_to_pcb(node);
-        if(pcb->workload_valid==0){
-            next=pcb;
-            break;
-        }
-        if(next==NULL||(pcb->total_progress)<(next->total_progress)){
-            next=pcb;
-        }
-    }
-    if(next==NULL)
-        return;
-    list_del(&next->list);
-    next->status=TASK_RUNNING;
-    current_running=next;
+    // pcb_t *next=NULL;
+    // for(list_node_t *node=ready_queue.next;node!=&ready_queue;node=node->next){
+    //     pcb_t *pcb=list_node_to_pcb(node);
+    //     if(pcb->workload_valid==0){
+    //         next=pcb;
+    //         break;
+    //     }
+    //     if(next==NULL||(pcb->total_progress)<(next->total_progress)){
+    //         next=pcb;
+    //     }
+    // }
+    // if(next==NULL)
+    //     return;
+    // list_del(&next->list);
+    // next->status=TASK_RUNNING;
+    // current_running=next;
     switch_to(prev, next);
 
 
@@ -142,4 +145,97 @@ void do_set_sche_workload(uint32_t workload){
         current_running->cur_workload=workload;
     }
     scan_sub();
+}
+
+pid_t do_exec(char *name, int argc, char *argv[]){
+    int i;
+    for(i=0;i<TASK_MAXNUM;i++){
+        if(strcmp(tasks[i].name,name)==0){
+            break;
+        }
+    }
+    if(i==TASK_MAXNUM){
+        return 0;
+    }
+    
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].status==TASK_EXITED){
+            uint64_t app_loc=load_task_img(name,TASK_MAXNUM);
+            if(app_loc==0){
+                return 0;
+            }
+
+            pcb[i].list.next=pcb[i].list.prev=&pcb[i].list;
+            pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
+            pcb[i].cursor_x=0;
+            pcb[i].cursor_y=0;
+            pcb[i].wakeup_time=0;
+            pcb[i].cur_workload=0;
+            pcb[i].workload_valid=0;
+            pcb[i].total_progress=0;
+            uint64_t total_char_size=0;
+
+            char **myargv=(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*));
+            for(int j=0;j<argc;j++){
+                total_char_size+=strlen(argv[j])+1;
+            }
+
+            uint64_t user_stack=INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            for(int j=0;j<argc;j++){
+                memcpy((uint8_t *)(uintptr_t)(INIT_USER_STACK + (i+1) * PAGE_SIZE 
+                - total_char_size -(argc+1)*sizeof(char*)),
+                (uint8_t *)(uintptr_t)argv[j], strlen(argv[j])+1);
+                myargv[j]=(char *)(INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
+                total_char_size-=strlen(argv[j])+1;
+            }
+            myargv[argc]=NULL;
+
+            user_stack-=user_stack%16;
+
+            init_pcb_stack(
+                INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
+                user_stack,
+                app_loc,
+                &pcb[i],argc,(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*)));
+            
+            pcb[i].pid=process_id++;
+            pcb[i].status=TASK_READY;
+            list_add_tail(&pcb[i].list,&ready_queue);
+            return pcb[i].pid;
+        }
+    }
+    return 0;
+}
+
+pid_t do_getpid(){
+    return current_running->pid;
+}
+
+void do_exit(){
+    current_running->status=TASK_EXITED;
+    do_scheduler();
+}
+
+void do_process_show(){
+    int idx=0;
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].status!=TASK_EXITED && pcb[i].pid>0){
+            printk("TASK[%d] pid:%d status:%d\n",idx++,pcb[i].pid,pcb[i].status);
+        }
+    }
+}
+
+int do_kill(pid_t pid){
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].pid==pid && pcb[i].status!=TASK_EXITED){
+            if(current_running->pid==pid){
+                do_exit();
+            }else{
+                pcb[i].status=TASK_EXITED;
+                list_del(&pcb[i].list);
+            }
+            return 1;
+        }
+    }
+    return 0;
 }

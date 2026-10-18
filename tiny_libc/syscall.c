@@ -122,7 +122,7 @@ pid_t  sys_exec(int id, int argc, uint64_t arg0, uint64_t arg1, uint64_t arg2)
 pid_t  sys_exec(char *name, int argc, char **argv)
 {
     /* TODO: [p3-task1] call invoke_syscall to implement sys_exec */
-    invoke_syscall(SYSCALL_EXEC,(long)name,argc,(long)argv,0,0);
+    return invoke_syscall(SYSCALL_EXEC,(long)name,argc,(long)argv,0,0);
 }
 #endif
 
@@ -135,7 +135,7 @@ void sys_exit(void)
 int  sys_kill(pid_t pid)
 {
     /* TODO: [p3-task1] call invoke_syscall to implement sys_kill */
-    invoke_syscall(SYSCALL_KILL,pid,0,0,0,0);
+    return invoke_syscall(SYSCALL_KILL,pid,0,0,0,0);
 }
 
 int  sys_waitpid(pid_t pid)

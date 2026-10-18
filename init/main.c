@@ -22,6 +22,7 @@ extern void ret_from_exception();
 // Task info array
 task_info_t tasks[TASK_MAXNUM];
 static uint8_t taskinfo_buf[NBYTES2SEC(sizeof(task_info_t)*TASK_MAXNUM)*SECTOR_SIZE];
+const char *shellname="shell";
 
 
 static void init_jmptab(void)
@@ -65,8 +66,8 @@ static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
 
 /************************************************************/
 void init_pcb_stack(
-    ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point,
-    pcb_t *pcb)
+    ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point, 
+    pcb_t *pcb, int argc, char *argv[])
 {
      /* TODO: [p2-task3] initialization of registers on kernel stack
       * HINT: sp, ra, sepc, sstatus
@@ -81,6 +82,8 @@ void init_pcb_stack(
     }
     pt_regs->regs[2]=user_stack;
     pt_regs->regs[4]=(long)pcb;
+    pt_regs->regs[10]=argc;
+    pt_regs->regs[11]=(long)argv;
     pt_regs->sepc=entry_point;
     pt_regs->sbadaddr=0;
     pt_regs->scause=0;
@@ -104,46 +107,66 @@ void init_pcb_stack(
     pcb->kernel_sp = (ptr_t)pt_switchto;
     pcb->user_sp = user_stack;
 
-    
-
 }
 
 static void init_pcb(void)
 {
-    /* TODO: [p2-task1] load needed tasks and init their corresponding PCB */
+    //get tasknum
     int mytasknum;
-    for(mytasknum=0;tasks[mytasknum].name[0]!='\0' && mytasknum < TASK_MAXNUM; mytasknum++);
+    for(mytasknum=0;mytasknum < TASK_MAXNUM && tasks[mytasknum].name[0]!='\0'; mytasknum++);
     int i;
-    for(i=0;i<mytasknum && mytasknum < TASK_MAXNUM;i++){
-        uint64_t app_loc=load_task_img(tasks[i].name,mytasknum);
-        if(app_loc==0){
-            printk("Load task %s failed!\n",tasks[i].name);
-            continue;
-        }
-        init_pcb_stack(
-            INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
-            INIT_USER_STACK + (i+1) * PAGE_SIZE,
-            app_loc,
-            &pcb[i]);
-        pcb[i].pid=i+1;
-        pcb[i].status=TASK_READY;
+
+    //init pcb
+    for(i=0;i<NUM_MAX_TASK;i++){
+        pcb[i].pid=-25;
+        pcb[i].status=TASK_EXITED;
         pcb[i].cursor_x=0;
         pcb[i].cursor_y=0;
         pcb[i].wakeup_time=0;
         pcb[i].cur_workload=0;
         pcb[i].workload_valid=0;
         pcb[i].total_progress=0;
-        list_add_tail(&pcb[i].list,&ready_queue);
-        process_id++;
+        pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
     }
+    
+    //find shell
+    int shell_idx=-1;
+    for(i=0;i<mytasknum && mytasknum < TASK_MAXNUM;i++){
+        if(strcmp(tasks[i].name,shellname)==0){
+            
+            shell_idx=i;
+            break;
+        }else{
+            continue;
+        }
+    }
+        if(shell_idx>=NUM_MAX_TASK || shell_idx<0){
+            printk("Too many or no tasks found!\n");
+            return;
+        }
+        uint64_t app_loc=load_task_img(tasks[shell_idx].name,mytasknum);
+        if(app_loc==0){
+            printk("Load task %s failed!\n",tasks[shell_idx].name);
+            return;
+        }
+        init_pcb_stack(
+            INIT_KERNEL_STACK + 2 * PAGE_SIZE,
+            INIT_USER_STACK + PAGE_SIZE,
+            app_loc,
+            &pcb[0],0,0);
+        pcb[0].pid=1;
+        pcb[0].status=TASK_READY;
+        list_add_tail(&pcb[0].list,&ready_queue);
+    
+    
+    process_id++;
     pid0_pcb.status=TASK_RUNNING;
     current_running=&pid0_pcb;
     
 
-
-    /* TODO: [p2-task1] remember to initialize 'current_running' */
-
 }
+
+
 
 static void init_syscall(void)
 {

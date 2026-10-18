@@ -6,9 +6,6 @@ ENTRY(_start)
     /* TODO: [p1-task3] setup C runtime environment for the user program */
     la t0,__bss_start
     la t1,__BSS_END__
-    la t2,_start
-    li t3,0x10000
-    add sp,t2,t3
     addi sp,sp,-16
     sd ra,8(sp)
 
