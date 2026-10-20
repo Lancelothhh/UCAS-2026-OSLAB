@@ -11,6 +11,7 @@ void init_locks(void)
     for(int i=0;i<LOCK_NUM;i++){
         mlocks[i].lock.status=UNLOCKED;
         mlocks[i].key=-25;
+        mlocks[i].owner=-1;
         list_node_t *node=&mlocks[i].block_queue;
         node->next=node;
         node->prev=node;
@@ -71,6 +72,7 @@ void do_mutex_lock_acquire(int mlock_idx)
     while(!spin_lock_try_acquire(&mlocks[mlock_idx].lock)){
         do_block(&current_running->list,&mlocks[mlock_idx].block_queue);
     }
+    mlocks[mlock_idx].owner=current_running->pid;
     return;
 }
 
@@ -80,9 +82,26 @@ void do_mutex_lock_release(int mlock_idx)
     if(mlock_idx<0||mlock_idx>=LOCK_NUM){
         return;
     }
+    if(mlocks[mlock_idx].owner!=current_running->pid){
+        return;
+    }
+    mlocks[mlock_idx].owner=-1;
     spin_lock_release(&mlocks[mlock_idx].lock);
     if(!list_empty(&mlocks[mlock_idx].block_queue)){
         list_node_t *node=mlocks[mlock_idx].block_queue.next;
         do_unblock(node);
+    }
+}
+
+void do_kill_release_mutex(pid_t pid){
+    for(int i=0;i<LOCK_NUM;i++){
+        if(mlocks[i].owner==pid){
+            mlocks[i].owner=-1;
+            spin_lock_release(&mlocks[i].lock);
+            if(!list_empty(&mlocks[i].block_queue)){
+                list_node_t *node=mlocks[i].block_queue.next;
+                do_unblock(node);
+            }
+        }
     }
 }

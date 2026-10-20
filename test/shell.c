@@ -30,24 +30,163 @@
 #include <unistd.h>
 #include <string.h>
 #include <ctype.h>
+#include <stddef.h>
 
 #define SHELL_BEGIN 20
+#define SHELL_INPUT_MAX 128
+#define SHELL_WORD_MAX 16
+
+static int split_words(char *line, char *words[]){
+    int count = 0;
+    char *p = line;
+    while (*p){
+        while(*p==' '|| *p=='\t')p++;
+        if(!*p)break;
+
+        if(count == SHELL_WORD_MAX)return -1;
+
+        words[count++]=p;
+        while (*p && *p!=' ' && *p!='\t'){
+            p++;\
+        }
+        if (*p){
+            *p++ = '\0';
+        }
+    }
+
+    words[count]=NULL;
+    return count;
+}
+
+static int parse_pid(const char *text, pid_t *pid){
+    uint32_t value = 0;
+    if (!*text){
+        return 0;
+    }
+    while (*text){
+        if (*text<'0' || *text > '9')
+            return 0;
+
+        uint32_t digit=(uint32_t)(*text-'0');
+        if (value>(2147483647u - digit)/10u)
+            return 0;
+        value=value*10u+digit;
+        text++;
+    }
+    if (value == 0)
+        return 0;
+    *pid = (pid_t)value;
+    return 1;
+}
 
 int main(void)
 {
+    sys_clear();
     sys_move_cursor(0, SHELL_BEGIN);
     printf("------------------- COMMAND -------------------\n");
     printf("> root@UCAS_OS: ");
 
+    char line[SHELL_INPUT_MAX];
+    int length=0;
+    int previous_was_cr=0;
+
     while (1)
     {
         // TODO [P3-task1]: call syscall to read UART port
-        
+        int ch=sys_getchar();
+        if (ch<=0){
+            sys_yield();
+            continue;
+        }
         // TODO [P3-task1]: parse input
         // note: backspace maybe 8('\b') or 127(delete)
+        if (ch =='\n'&& previous_was_cr){
+            previous_was_cr=0;
+            continue;
+        }
+        previous_was_cr=(ch=='\r');
 
-        // TODO [P3-task1]: ps, exec, kill, clear    
+        if (ch=='\b'||ch == 127){
+            if(length > 0){
+                length--;
+                printf("\b");
+            }
+            continue;
+        }
 
+        if (ch!='\r' && ch!='\n'){
+            if(ch>=32 && ch<=126 && length<SHELL_INPUT_MAX-1){
+                line[length++] = (char)ch;
+                printf("%c", ch);
+            }
+            continue;
+        }
+
+        line[length] ='\0';
+        length=0;
+        printf("\n");
+
+        char *words[SHELL_WORD_MAX + 1];
+        int count=split_words(line,words);
+
+        // TODO [P3-task1]: ps, exec, kill, clear
+        int prompt_drawn = 0;
+        if(count<0){
+            printf("Too many arguments.\n");
+        }else if(strcmp(words[0], "ps")==0){
+            if(count==1)
+                sys_ps();
+            else
+                printf("Usage: ps\n");
+        }else if (strcmp(words[0], "clear") == 0){
+            if(count != 1){
+                printf("Usage: clear\n");
+            }else{
+                sys_clear();
+                sys_move_cursor(0, SHELL_BEGIN);
+                printf("------------------- COMMAND -------------------\n");
+                printf("> root@UCAS_OS: ");
+                prompt_drawn = 1;
+            }
+        }else if(strcmp(words[0],"kill")==0){
+            pid_t pid;
+            if(count != 2 || !parse_pid(words[1],&pid)){
+                printf("Usage: kill <pid>\n");
+            }else if(sys_kill(pid)){
+                printf("Killed process %d.\n", pid);
+            }else{
+                printf("Process %d not found or cannot be killed.\n", pid);
+            }
+        }else if (strcmp(words[0], "exec") == 0){
+            int background=0;
+            if(count>1 && strcmp(words[count - 1], "&") == 0){
+                background=1;
+                count--;
+            }
+
+            if(count<2){
+                printf("Usage: exec <name> [args...] [&]\n");
+            }else{
+                words[count]=NULL;
+                char **child_argv = &words[1];
+                int child_argc = count-1;
+
+                pid_t pid=sys_exec(child_argv[0], child_argc, child_argv);
+                if (pid == 0){
+                    printf("Cannot execute %s.\n", child_argv[0]);
+                }else{
+                    printf("Started %s, pid = %d.\n", child_argv[0], pid);
+                    if (!background&&sys_waitpid(pid) == 0)
+                        printf("Failed to wait for pid %d.\n", pid);
+                }
+            }
+        }
+        else{
+            printf("Unknown command: %s\n", words[0]);
+        }
+
+        if (!prompt_drawn)
+            printf("> root@UCAS_OS: ");    
         /************************************************************/
         /* Do not touch this comment. Reserved for future projects. */
         /************************************************************/    

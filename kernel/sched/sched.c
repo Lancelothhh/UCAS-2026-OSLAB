@@ -26,7 +26,7 @@ pid_t process_id = 1;
 
 pcb_t *list_node_to_pcb(list_node_t *node)
 {
-    return (pcb_t *)((char *)node - 2 * sizeof(reg_t));
+    return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t));
 }
 
 void do_scheduler(void)
@@ -48,8 +48,16 @@ void do_scheduler(void)
     // TODO: [p2-task1] switch_to current_running
     list_node_t *node = list_pop_front(&ready_queue);
 
-    if(node==NULL)
-    return;
+    if(node==NULL){
+        if(prev->status==TASK_RUNNING){
+            return;
+        }else if(prev->status==TASK_BLOCKED || prev->status==TASK_EXITED){
+            pid0_pcb.status=TASK_RUNNING;
+            current_running=&pid0_pcb;
+            switch_to(prev,&pid0_pcb);
+            return;
+        }
+    }
 
     pcb_t *next=list_node_to_pcb(node);
     next->status = TASK_RUNNING;
@@ -212,6 +220,15 @@ pid_t do_getpid(){
 }
 
 void do_exit(){
+    list_node_t *node=current_running->wait_list.next;
+     while (node!=&current_running->wait_list) {
+        list_node_t *next = node->next;
+        pcb_t *pcb=list_node_to_pcb(node);
+        do_unblock(&pcb->list);
+        node=next;
+    }
+    do_kill_release_mutex(current_running->pid);
+
     current_running->status=TASK_EXITED;
     do_scheduler();
 }
@@ -220,21 +237,73 @@ void do_process_show(){
     int idx=0;
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].status!=TASK_EXITED && pcb[i].pid>0){
-            printk("TASK[%d] pid:%d status:%d\n",idx++,pcb[i].pid,pcb[i].status);
+            const char *status;
+            switch (pcb[i].status) {
+            case TASK_BLOCKED: status = "BLOCKED"; break;
+            case TASK_RUNNING: status = "RUNNING"; break;
+            case TASK_READY:   status = "READY";   break;
+            case TASK_EXITED:  status = "EXITED";  break;
+            default:           status = "UNKNOWN"; break;
+            }
+            printk("TASK[%d] pid:%d status:%s\n", idx++, pcb[i].pid, status);
         }
     }
 }
 
-int do_kill(pid_t pid){
+int do_kill(pid_t pid)
+{
+    int target_idx = -1;
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].pid==pid) {
+            target_idx=i;
+            break;
+        }
+    }
+    if(target_idx<0||pid==0) {
+        return 0;
+    }
+    pcb_t *target=&pcb[target_idx];
+    if(target->status==TASK_EXITED) {
+        return 0;
+    }
+
+    if (target==current_running) {
+        do_exit();
+        return 1;
+    }
+
+    if(target->status != TASK_READY &&
+        target->status != TASK_BLOCKED) {
+        return 0;
+    }
+
+    list_del(&target->list);
+    target->status = TASK_EXITED;
+    do_kill_release_mutex(target->pid);
+
+    list_node_t *node=target->wait_list.next;
+    while (node!=&target->wait_list) {
+        list_node_t *next = node->next;
+        pcb_t *waiter=list_node_to_pcb(node);
+
+        list_del(node);
+        waiter->status=TASK_READY;
+        list_add_tail(&waiter->list, &ready_queue);
+        node=next;
+    }
+    return 1;
+}
+
+int do_waitpid(pid_t pid){
+    if(current_running->pid==pid){
+        return 0;
+    }
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].pid==pid && pcb[i].status!=TASK_EXITED){
-            if(current_running->pid==pid){
-                do_exit();
-            }else{
-                pcb[i].status=TASK_EXITED;
-                list_del(&pcb[i].list);
-            }
-            return 1;
+            do_block(&current_running->list,&pcb[i].wait_list);
+            return pid;
+        }else if(pcb[i].pid==pid && pcb[i].status==TASK_EXITED){
+            return pid;
         }
     }
     return 0;

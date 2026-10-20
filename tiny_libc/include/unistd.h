@@ -4,7 +4,7 @@
 #include <stdint.h>
 typedef int32_t pid_t;
 
-
+void sys_clear(void);
 void sys_sleep(uint32_t time);
 void sys_yield(void);
 void sys_write(char *buff);

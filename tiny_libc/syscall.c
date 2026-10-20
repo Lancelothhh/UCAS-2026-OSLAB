@@ -62,6 +62,10 @@ void sys_reflush(void)
     invoke_syscall(SYSCALL_REFLUSH,0,0,0,0,0);
 }
 
+void sys_clear(void){
+    invoke_syscall(SYSCALL_CLEAR,0,0,0,0,0);
+}
+
 int sys_mutex_init(int key)
 {
     /* TODO: [p2-task2] call call_jmptab to implement sys_mutex_init */
@@ -238,7 +242,7 @@ void sys_semaphore_destroy(int sema_idx)
 int sys_mbox_open(char * name)
 {
     /* TODO: [p3-task2] call invoke_syscall to implement sys_mbox_open */
-    return invoke_syscall(SYSCALL_MBOX_OPEN,name,0,0,0,0);
+    return invoke_syscall(SYSCALL_MBOX_OPEN,(long)name,0,0,0,0);
 }
 
 void sys_mbox_close(int mbox_id)
@@ -250,12 +254,12 @@ void sys_mbox_close(int mbox_id)
 int sys_mbox_send(int mbox_idx, void *msg, int msg_length)
 {
     /* TODO: [p3-task2] call invoke_syscall to implement sys_mbox_send */
-    return invoke_syscall(SYSCALL_MBOX_SEND,mbox_idx,msg,msg_length,0,0);
+    return invoke_syscall(SYSCALL_MBOX_SEND,mbox_idx,(long)msg,msg_length,0,0);
 }
 
 int sys_mbox_recv(int mbox_idx, void *msg, int msg_length)
 {
     /* TODO: [p3-task2] call invoke_syscall to implement sys_mbox_recv */
-    return invoke_syscall(SYSCALL_MBOX_RECV,mbox_idx,msg,msg_length,0,0);
+    return invoke_syscall(SYSCALL_MBOX_RECV,mbox_idx,(long)msg,msg_length,0,0);
 }
 /************************************************************/
