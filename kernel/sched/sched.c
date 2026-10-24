@@ -62,24 +62,6 @@ void do_scheduler(void)
     pcb_t *next=list_node_to_pcb(node);
     next->status = TASK_RUNNING;
     current_running=next;
-
-    //[p2-task5]
-    // pcb_t *next=NULL;
-    // for(list_node_t *node=ready_queue.next;node!=&ready_queue;node=node->next){
-    //     pcb_t *pcb=list_node_to_pcb(node);
-    //     if(pcb->workload_valid==0){
-    //         next=pcb;
-    //         break;
-    //     }
-    //     if(next==NULL||(pcb->total_progress)<(next->total_progress)){
-    //         next=pcb;
-    //     }
-    // }
-    // if(next==NULL)
-    //     return;
-    // list_del(&next->list);
-    // next->status=TASK_RUNNING;
-    // current_running=next;
     switch_to(prev, next);
 
 
@@ -111,49 +93,14 @@ void do_unblock(list_node_t *pcb_node)
     // TODO: [p2-task2] unblock the `pcb` from the block queue
     pcb_t *unblocked_pcb=list_node_to_pcb(pcb_node);
     unblocked_pcb->status=TASK_READY;
+    unblocked_pcb->blocked_type=BLOCKED_NONE;
+    unblocked_pcb->blocked_index=-1;
+    unblocked_pcb->blocked_round=0;
     list_del(pcb_node);
     list_add_tail(pcb_node,&ready_queue);
 }
 
-//[p2-task5]
-void scan_sub(){
-    uint64_t min_total_progress=0;
-    for(pcb_t *p=&pcb[0];p<&pcb[NUM_MAX_TASK];p++){
-        if(p->status==TASK_EXITED || p->workload_valid==0 ||p->pid==0){
-            continue;
-        }
-        if(min_total_progress==0 || p->total_progress<min_total_progress){
-            min_total_progress=p->total_progress;
-        }
-    }
-    if(min_total_progress>0x7FFFFFFFFFFFFFFF){
-        for(pcb_t *p=&pcb[0];p<&pcb[NUM_MAX_TASK];p++){
-            if(p->status==TASK_EXITED || p->workload_valid==0 ||p->pid==0){
-                continue;
-            }
-            p->total_progress-=min_total_progress;
-        }
-    }
-}
 
-void do_set_sche_workload(uint32_t workload){
-    if(current_running->pid==0){
-        return;
-    }
-    if(current_running->workload_valid==0){
-        current_running->cur_workload=workload;
-        current_running->workload_valid=1;
-        current_running->total_progress=0;
-        return;
-    }
-    if(workload<current_running->cur_workload){
-        current_running->total_progress+=current_running->cur_workload-workload;
-        current_running->cur_workload=workload;
-    }else if(workload>current_running->cur_workload){
-        current_running->cur_workload=workload;
-    }
-    scan_sub();
-}
 
 pid_t do_exec(char *name, int argc, char *argv[]){
     int i;
@@ -178,9 +125,12 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].cursor_x=0;
             pcb[i].cursor_y=0;
             pcb[i].wakeup_time=0;
-            pcb[i].cur_workload=0;
-            pcb[i].workload_valid=0;
-            pcb[i].total_progress=0;
+            pcb[i].blocked_type=BLOCKED_NONE;
+            pcb[i].blocked_index=-1;
+            pcb[i].blocked_round=0;
+            for(int j=0;j<MBOX_NUM;j++){
+                pcb[i].mbox_open_count[j]=0;
+            }
             uint64_t total_char_size=0;
 
             char **myargv=(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*));
@@ -228,6 +178,10 @@ void do_exit(){
         node=next;
     }
     do_kill_release_mutex(current_running->pid);
+    do_mbox_close_all(current_running);
+    current_running->blocked_type=BLOCKED_NONE;
+    current_running->blocked_index=-1;
+    current_running->blocked_round=0;
 
     current_running->status=TASK_EXITED;
     do_scheduler();
@@ -277,9 +231,22 @@ int do_kill(pid_t pid)
         return 0;
     }
 
+    int was_blocked=(target->status==TASK_BLOCKED);
+    blocked_type_t blocked_type=target->blocked_type;
+    int blocked_index=target->blocked_index;
+    uint64_t blocked_round=target->blocked_round;
     list_del(&target->list);
     target->status = TASK_EXITED;
+
+    if(was_blocked&&blocked_type==BLOCKED_BARRIER){
+        do_barrier_cancel_wait(blocked_index,blocked_round);
+    }
+
     do_kill_release_mutex(target->pid);
+    do_mbox_close_all(target);
+    target->blocked_type=BLOCKED_NONE;
+    target->blocked_index=-1;
+    target->blocked_round=0;
 
     list_node_t *node=target->wait_list.next;
     while (node!=&target->wait_list) {
@@ -288,6 +255,9 @@ int do_kill(pid_t pid)
 
         list_del(node);
         waiter->status=TASK_READY;
+        waiter->blocked_type=BLOCKED_NONE;
+        waiter->blocked_index=-1;
+        waiter->blocked_round=0;
         list_add_tail(&waiter->list, &ready_queue);
         node=next;
     }

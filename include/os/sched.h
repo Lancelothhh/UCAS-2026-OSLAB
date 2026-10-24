@@ -31,6 +31,7 @@
 
 #include <type.h>
 #include <os/list.h>
+#include <os/lock.h>
 
 #define NUM_MAX_TASK 16
 
@@ -61,6 +62,15 @@ typedef enum {
     TASK_EXITED,
 } task_status_t;
 
+typedef enum {
+    BLOCKED_NONE,
+    BLOCKED_MUTEX,
+    BLOCKED_BARRIER,
+    BLOCKED_CONDITION,
+    BLOCKED_MBOX_SEND,
+    BLOCKED_MBOX_RECV
+} blocked_type_t;
+
 /* Process Control Block */
 typedef struct pcb
 {
@@ -88,10 +98,10 @@ typedef struct pcb
     /* time(seconds) to wake up sleeping PCB */
     uint64_t wakeup_time;
 
-    //[p2-task5] workload for scheduling
-    uint32_t cur_workload;
-    uint32_t workload_valid;
-    uint64_t total_progress;
+    uint8_t mbox_open_count[MBOX_NUM];
+    blocked_type_t blocked_type;
+    int blocked_index;
+    uint64_t blocked_round;
 
 } pcb_t;
 

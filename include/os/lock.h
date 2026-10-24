@@ -30,6 +30,8 @@
 
 #include <os/list.h>
 
+struct pcb;
+
 #define LOCK_NUM 16
 
 typedef enum {
@@ -66,6 +68,15 @@ void do_kill_release_mutex(pid_t pid);
 typedef struct barrier
 {
     // TODO [P3-TASK2 barrier]
+    uint64_t target_num;
+    uint64_t current_num;
+    uint64_t round;
+    list_head block_queue;
+    int is_used;
+    int key;
+
+    
+
 } barrier_t;
 
 #define BARRIER_NUM 16
@@ -74,10 +85,14 @@ void init_barriers(void);
 int do_barrier_init(int key, int goal);
 void do_barrier_wait(int bar_idx);
 void do_barrier_destroy(int bar_idx);
+void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round);
 
 typedef struct condition
 {
     // TODO [P3-TASK2 condition]
+    list_head block_queue;
+    int is_used;
+    int key;
 } condition_t;
 
 #define CONDITION_NUM 16
@@ -107,12 +122,24 @@ void do_semaphore_destroy(int sema_idx);
 typedef struct mailbox
 {
     // TODO [P3-TASK2 mailbox]
+    char buffer[MAX_MBOX_LENGTH];
+    char name[32];
+    list_head sent_queue;
+    list_head recv_queue;
+    int is_used;
+    int read_p;
+    int write_p;
+    int used_char;
+    int using_num;
+
+
 } mailbox_t;
 
 #define MBOX_NUM 16
 void init_mbox();
 int do_mbox_open(char *name);
 void do_mbox_close(int mbox_idx);
+void do_mbox_close_all(struct pcb *task);
 int do_mbox_send(int mbox_idx, void * msg, int msg_length);
 int do_mbox_recv(int mbox_idx, void * msg, int msg_length);
 

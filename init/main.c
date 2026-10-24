@@ -123,9 +123,12 @@ static void init_pcb(void)
         pcb[i].cursor_x=0;
         pcb[i].cursor_y=0;
         pcb[i].wakeup_time=0;
-        pcb[i].cur_workload=0;
-        pcb[i].workload_valid=0;
-        pcb[i].total_progress=0;
+        pcb[i].blocked_type=BLOCKED_NONE;
+        pcb[i].blocked_index=-1;
+        pcb[i].blocked_round=0;
+        for(int j=0;j<MBOX_NUM;j++){
+            pcb[i].mbox_open_count[j]=0;
+        }
         pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
     }
     
@@ -184,8 +187,6 @@ static void init_syscall(void)
     syscall[SYSCALL_LOCK_ACQ]     = (long (*)())do_mutex_lock_acquire;
     syscall[SYSCALL_LOCK_RELEASE] = (long (*)())do_mutex_lock_release;
 
-    //[p2-task5]
-    syscall[SYSCALL_SET_SCHE_WORKLOAD] = (long (*)())do_set_sche_workload;
 
     //[p3-task1]
     syscall[SYSCALL_EXEC] = (long (*)())do_exec;
@@ -196,6 +197,22 @@ static void init_syscall(void)
     syscall[SYSCALL_PS] = (long (*)())do_process_show;
     syscall[SYSCALL_READCH] = (long (*)())bios_getchar;
     syscall[SYSCALL_CLEAR] = (long (*)())screen_clear;
+
+    //[p3-task2]
+    syscall[SYSCALL_BARR_INIT] = (long (*)())do_barrier_init;
+    syscall[SYSCALL_BARR_WAIT] = (long (*)())do_barrier_wait;
+    syscall[SYSCALL_BARR_DESTROY] = (long (*)())do_barrier_destroy;
+
+    syscall[SYSCALL_COND_INIT] = (long (*)())do_condition_init;
+    syscall[SYSCALL_COND_WAIT] = (long (*)())do_condition_wait;
+    syscall[SYSCALL_COND_SIGNAL] = (long (*)())do_condition_signal;
+    syscall[SYSCALL_COND_BROADCAST] = (long (*)())do_condition_broadcast;
+    syscall[SYSCALL_COND_DESTROY] = (long (*)())do_condition_destroy;
+
+    syscall[SYSCALL_MBOX_OPEN] = (long (*)())do_mbox_open;
+    syscall[SYSCALL_MBOX_CLOSE] = (long (*)())do_mbox_close;
+    syscall[SYSCALL_MBOX_SEND] = (long (*)())do_mbox_send;
+    syscall[SYSCALL_MBOX_RECV] = (long (*)())do_mbox_recv;
 }
 /************************************************************/
 
@@ -237,6 +254,11 @@ int main(void)
     // Init screen (QAQ)
     init_screen();
     printk("> [INIT] SCREEN initialization succeeded.\n");
+
+    //[p3-task2] 
+    init_barriers();
+    init_conditions();
+    init_mbox();
 
     // TODO: [p2-task4] Setup timer interrupt and enable all interrupt globally
     // NOTE: The function of sstatus.sie is different from sie's
