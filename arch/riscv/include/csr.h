@@ -59,6 +59,8 @@
 #define SIE_STIE    (0x1 << IRQ_S_TIMER)
 #define SIE_SEIE    (0x1 << IRQ_S_EXT)
 
+#define SIP_SSIP    (0x1 << IRQ_S_SOFT)
+
 #define CSR_CYCLE   0xc00
 #define CSR_TIME    0xc01
 #define CSR_INSTRET   0xc02

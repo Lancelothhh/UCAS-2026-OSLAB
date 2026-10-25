@@ -276,8 +276,7 @@ static int _vprint(const char *fmt, va_list _va,
 
 static void _output_wrapper(char *buff)
 {
-    screen_write(buff);
-    screen_reflush();
+    screen_new_write(buff);
 }
 
 int vprintk(const char *fmt, va_list _va)

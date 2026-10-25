@@ -158,9 +158,6 @@ ENTRY(switch_to)
   sd s10, SWITCH_TO_S10(sp)
   sd s11, SWITCH_TO_S11(sp)
   sd sp, 0(a0)
-
-
-
   /* TODO: [p2-task1] restore all callee save registers from kernel stack,
    * see the definition of `struct switchto_context` in sched.h*/
   ld t0, 0(a1)
@@ -178,7 +175,10 @@ ENTRY(switch_to)
   ld s9,  SWITCH_TO_S9(t0)
   ld s10, SWITCH_TO_S10(t0)
   ld s11, SWITCH_TO_S11(t0)
-  addi sp, t1, 0  
+  addi sp, t1, 0
+  
+  la t0, kernel_lock
+  amoswap.w.rl zero, zero, (t0)
 
   jr ra
 ENDPROC(switch_to)

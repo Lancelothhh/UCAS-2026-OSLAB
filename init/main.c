@@ -9,6 +9,7 @@
 #include <os/task.h>
 #include <os/string.h>
 #include <os/mm.h>
+#include <os/smp.h>
 #include <os/time.h>
 #include <sys/syscall.h>
 #include <screen.h>
@@ -46,7 +47,7 @@ static void init_jmptab(void)
     
 
     // TODO: [p2-task1] (S-core) initialize system call table.
-    jmptab[WRITE]    = (long (*)())screen_write;
+    jmptab[WRITE]    = (long (*)())screen_new_write;
     jmptab[REFLUSH]  = (long (*)())screen_reflush;
 }
 
@@ -163,8 +164,8 @@ static void init_pcb(void)
     
     
     process_id++;
-    pid0_pcb.status=TASK_RUNNING;
-    current_running=&pid0_pcb;
+    pid0_pcb0.status=TASK_RUNNING;
+    current_running=&pid0_pcb0;
     
 
 }
@@ -178,7 +179,7 @@ static void init_syscall(void)
 
     syscall[SYSCALL_SLEEP]        = (long (*)())do_sleep;
     syscall[SYSCALL_YIELD]        = (long (*)())do_scheduler;
-    syscall[SYSCALL_WRITE]        = (long (*)())screen_write;
+    syscall[SYSCALL_WRITE]        = (long (*)())screen_new_write;
     syscall[SYSCALL_CURSOR]       = (long (*)())screen_move_cursor;
     syscall[SYSCALL_REFLUSH]      = (long (*)())screen_reflush;
     syscall[SYSCALL_GET_TIMEBASE] = (long (*)())get_time_base;
@@ -260,6 +261,10 @@ int main(void)
     init_conditions();
     init_mbox();
 
+    smp_init();
+
+    wakeup_other_hart();
+
     // TODO: [p2-task4] Setup timer interrupt and enable all interrupt globally
     // NOTE: The function of sstatus.sie is different from sie's
     uint64_t settime=get_ticks()+TIMER_INTERVAL;
@@ -279,4 +284,21 @@ int main(void)
     }
 
     return 0;
+}
+int secondary_main(void){
+    pid0_pcb1.status=TASK_RUNNING;
+    current_running=&pid0_pcb1;
+    setup_exception();
+    uint64_t settime=get_ticks()+TIMER_INTERVAL;
+    bios_set_timer(settime);
+    enable_interrupt();
+
+    while (1)
+    {
+        enable_preempt();
+        asm volatile("wfi");
+    }
+
+
+
 }

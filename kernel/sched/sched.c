@@ -2,6 +2,7 @@
 #include <os/lock.h>
 #include <os/sched.h>
 #include <os/time.h>
+#include <os/smp.h>
 #include <os/string.h>
 #include <os/mm.h>
 #include <os/loader.h>
@@ -11,11 +12,18 @@
 #include <assert.h>
 
 pcb_t pcb[NUM_MAX_TASK];
-const ptr_t pid0_stack = INIT_KERNEL_STACK + PAGE_SIZE;
-pcb_t pid0_pcb = {
+const ptr_t pid0_stack0 = INIT_KERNEL_STACK + PAGE_SIZE;
+pcb_t pid0_pcb0 = {
     .pid = 0,
-    .kernel_sp = (ptr_t)pid0_stack,
-    .user_sp = (ptr_t)pid0_stack
+    .kernel_sp = (ptr_t)pid0_stack0,
+    .user_sp = (ptr_t)pid0_stack0
+};
+
+const ptr_t pid0_stack1 = INIT_KERNEL_CPU2_STACK;
+pcb_t pid0_pcb1 = {
+    .pid = 0,
+    .kernel_sp = (ptr_t)pid0_stack1,
+    .user_sp = (ptr_t)pid0_stack1
 };
 
 LIST_HEAD(ready_queue);
@@ -29,68 +37,88 @@ pcb_t *list_node_to_pcb(list_node_t *node)
     return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t));
 }
 
-void do_scheduler(void)
+/* Caller holds kernel_lock; a context switch releases it in switch_to. */
+void do_scheduler_locked(void)
 {
-    // TODO: [p2-task3] Check sleep queue to wake up PCBs
     check_sleeping();
 
-    /************************************************************/
-    /* Do not touch this comment. Reserved for future projects. */
-    /************************************************************/
-
-    // TODO: [p2-task1] Modify the current_running pointer.
     pcb_t *prev=current_running;
     if(prev->pid!=0&&prev->status==TASK_RUNNING){
         prev->status=TASK_READY;
         list_add_tail(&prev->list,&ready_queue);
     }
 
-    // TODO: [p2-task1] switch_to current_running
     list_node_t *node = list_pop_front(&ready_queue);
-
     if(node==NULL){
         if(prev->status==TASK_RUNNING){
+            unlock_kernel();
             return;
         }else if(prev->status==TASK_BLOCKED || prev->status==TASK_EXITED){
-            pid0_pcb.status=TASK_RUNNING;
-            current_running=&pid0_pcb;
-            switch_to(prev,&pid0_pcb);
-            return;
+            int id=get_current_cpu_id();
+            if(id==0){
+                pid0_pcb0.status=TASK_RUNNING;
+                current_running=&pid0_pcb0;
+                switch_to(prev,&pid0_pcb0);
+                return;
+            }else if(id==1){
+                pid0_pcb1.status=TASK_RUNNING;
+                current_running=&pid0_pcb1;
+                switch_to(prev,&pid0_pcb1);
+                return;
+            }
         }
+        unlock_kernel();
+        return;
     }
 
     pcb_t *next=list_node_to_pcb(node);
     next->status = TASK_RUNNING;
     current_running=next;
     switch_to(prev, next);
-
-
 }
+
+void do_scheduler(void)
+{
+    lock_kernel();
+    do_scheduler_locked();
+}
+
+
+
 
 void do_sleep(uint32_t sleep_time)
 {
-    // TODO: [p2-task3] sleep(seconds)
-    // NOTE: you can assume: 1 second = 1 `timebase` ticks
-    // 1. block the current_running
-    // 2. set the wake up time for the blocked task
-    // 3. reschedule because the current_running is blocked.
+    lock_kernel();
     uint64_t cur_time=get_timer();
     current_running->wakeup_time=cur_time+sleep_time;
-    do_block(&current_running->list,&sleep_queue);
+    do_block_blocked(&current_running->list,&sleep_queue);
+    do_scheduler_locked();
 }
 
 void do_block(list_node_t *pcb_node, list_head *queue)
 {
     // TODO: [p2-task2] block the pcb task into the block queue
+    lock_kernel();
     pcb_t *blocked_pcb=list_node_to_pcb(pcb_node);
     blocked_pcb->status=TASK_BLOCKED;
     list_add_tail(pcb_node,queue);
-    do_scheduler();
+    do_scheduler_locked();
+}
+
+void do_block_blocked(list_node_t *pcb_node, list_head *queue){
+    pcb_t *blocked_pcb=list_node_to_pcb(pcb_node);
+    blocked_pcb->status=TASK_BLOCKED;
+    list_add_tail(pcb_node,queue);
 }
 
 void do_unblock(list_node_t *pcb_node)
 {
-    // TODO: [p2-task2] unblock the `pcb` from the block queue
+    lock_kernel();
+    do_unblock_blocked(pcb_node);
+    unlock_kernel();
+}
+
+void do_unblock_blocked(list_node_t *pcb_node){
     pcb_t *unblocked_pcb=list_node_to_pcb(pcb_node);
     unblocked_pcb->status=TASK_READY;
     unblocked_pcb->blocked_type=BLOCKED_NONE;
@@ -101,8 +129,8 @@ void do_unblock(list_node_t *pcb_node)
 }
 
 
-
 pid_t do_exec(char *name, int argc, char *argv[]){
+    lock_kernel();
     int i;
     for(i=0;i<TASK_MAXNUM;i++){
         if(strcmp(tasks[i].name,name)==0){
@@ -110,6 +138,7 @@ pid_t do_exec(char *name, int argc, char *argv[]){
         }
     }
     if(i==TASK_MAXNUM){
+        unlock_kernel();
         return 0;
     }
     
@@ -117,6 +146,7 @@ pid_t do_exec(char *name, int argc, char *argv[]){
         if(pcb[i].status==TASK_EXITED){
             uint64_t app_loc=load_task_img(name,TASK_MAXNUM);
             if(app_loc==0){
+                unlock_kernel();
                 return 0;
             }
 
@@ -159,9 +189,11 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].pid=process_id++;
             pcb[i].status=TASK_READY;
             list_add_tail(&pcb[i].list,&ready_queue);
+            unlock_kernel();
             return pcb[i].pid;
         }
     }
+    unlock_kernel();
     return 0;
 }
 
@@ -170,11 +202,16 @@ pid_t do_getpid(){
 }
 
 void do_exit(){
+    lock_kernel();
+    if(current_running->pid==0){
+        unlock_kernel();
+        return; 
+    }
     list_node_t *node=current_running->wait_list.next;
      while (node!=&current_running->wait_list) {
         list_node_t *next = node->next;
         pcb_t *pcb=list_node_to_pcb(node);
-        do_unblock(&pcb->list);
+        do_unblock_blocked(&pcb->list);
         node=next;
     }
     do_kill_release_mutex(current_running->pid);
@@ -184,28 +221,38 @@ void do_exit(){
     current_running->blocked_round=0;
 
     current_running->status=TASK_EXITED;
-    do_scheduler();
+    do_scheduler_locked();
 }
 
 void do_process_show(){
-    int idx=0;
+    pid_t pids[NUM_MAX_TASK];
+    task_status_t statuses[NUM_MAX_TASK];
+    int count=0;
+    lock_kernel();
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].status!=TASK_EXITED && pcb[i].pid>0){
-            const char *status;
-            switch (pcb[i].status) {
-            case TASK_BLOCKED: status = "BLOCKED"; break;
-            case TASK_RUNNING: status = "RUNNING"; break;
-            case TASK_READY:   status = "READY";   break;
-            case TASK_EXITED:  status = "EXITED";  break;
-            default:           status = "UNKNOWN"; break;
-            }
-            printk("TASK[%d] pid:%d status:%s\n", idx++, pcb[i].pid, status);
+            pids[count]=pcb[i].pid;
+            statuses[count]=pcb[i].status;
+            count++;
         }
+    }
+    unlock_kernel();
+    for(int i=0;i<count;i++){
+        const char *status;
+        switch (statuses[i]) {
+        case TASK_BLOCKED: status = "BLOCKED"; break;
+        case TASK_RUNNING: status = "RUNNING"; break;
+        case TASK_READY:   status = "READY"; break;
+        case TASK_EXITED:  status = "EXITED"; break;
+        default:           status = "UNKNOWN"; break;
+        }
+        printk("TASK[%d] pid:%d status:%s\n", i, pids[i], status);
     }
 }
 
 int do_kill(pid_t pid)
 {
+    lock_kernel();
     int target_idx = -1;
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].pid==pid) {
@@ -214,20 +261,24 @@ int do_kill(pid_t pid)
         }
     }
     if(target_idx<0||pid==0) {
+        unlock_kernel();
         return 0;
     }
     pcb_t *target=&pcb[target_idx];
     if(target->status==TASK_EXITED) {
+        unlock_kernel();
         return 0;
     }
 
     if (target==current_running) {
+        unlock_kernel();
         do_exit();
         return 1;
     }
 
     if(target->status != TASK_READY &&
         target->status != TASK_BLOCKED) {
+            unlock_kernel();
         return 0;
     }
 
@@ -261,20 +312,26 @@ int do_kill(pid_t pid)
         list_add_tail(&waiter->list, &ready_queue);
         node=next;
     }
+    unlock_kernel();
     return 1;
 }
 
 int do_waitpid(pid_t pid){
+    lock_kernel();
     if(current_running->pid==pid){
+        unlock_kernel();
         return 0;
     }
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].pid==pid && pcb[i].status!=TASK_EXITED){
-            do_block(&current_running->list,&pcb[i].wait_list);
+            do_block_blocked(&current_running->list,&pcb[i].wait_list);
+            do_scheduler_locked();
             return pid;
         }else if(pcb[i].pid==pid && pcb[i].status==TASK_EXITED){
+            unlock_kernel();
             return pid;
         }
     }
+    unlock_kernel();
     return 0;
 }

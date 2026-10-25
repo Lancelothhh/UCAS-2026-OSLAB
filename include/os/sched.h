@@ -116,11 +116,14 @@ register pcb_t * current_running asm("tp");
 extern pid_t process_id;
 
 extern pcb_t pcb[NUM_MAX_TASK];
-extern pcb_t pid0_pcb;
-extern const ptr_t pid0_stack;
+extern pcb_t pid0_pcb0;
+extern pcb_t pid0_pcb1;
+extern const ptr_t pid0_stack0;
+extern const ptr_t pid0_stack1;
 
 extern void switch_to(pcb_t *prev, pcb_t *next);
 void do_scheduler(void);
+void do_scheduler_locked(void);
 void do_sleep(uint32_t);
 pcb_t *list_node_to_pcb(list_node_t *node);
 
@@ -129,7 +132,9 @@ void do_set_sche_workload(uint32_t workload);
 void scan_sub();
 
 void do_block(list_node_t *, list_head *queue);
+void do_block_blocked(list_node_t *pcb_node, list_head *queue);
 void do_unblock(list_node_t *);
+void do_unblock_blocked(list_node_t *pcb_node);
 
 /************************************************************/
 /* TODO [P3-TASK1] exec exit kill waitpid ps*/

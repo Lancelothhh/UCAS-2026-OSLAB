@@ -1,5 +1,6 @@
 #include <os/lock.h>
 #include <os/sched.h>
+#include <os/smp.h>
 #include <os/list.h>
 #include <atomic.h>
 #include <os/string.h>
@@ -8,6 +9,15 @@ mutex_lock_t mlocks[LOCK_NUM];
 barrier_t barriers[BARRIER_NUM];
 condition_t conditions[CONDITION_NUM];
 mailbox_t mailboxes[MBOX_NUM];
+
+static void wake_queue_locked(list_head *queue)
+{
+    while(!list_empty(queue)){
+        list_node_t *node=queue->next;
+        do_unblock_blocked(node);
+    }
+}
+
 
 void init_locks(void)
 {
@@ -50,20 +60,37 @@ void spin_lock_release(spin_lock_t *lock)
     return;
 }
 
+static void mutex_release_locked(int mlock_idx, pid_t owner)
+{
+    if(mlocks[mlock_idx].owner!=owner){
+        return;
+    }
+    mlocks[mlock_idx].owner=-1;
+    spin_lock_release(&mlocks[mlock_idx].lock);
+    if(!list_empty(&mlocks[mlock_idx].block_queue)){
+        list_node_t *node=mlocks[mlock_idx].block_queue.next;
+        do_unblock_blocked(node);
+    }
+}
+
 int do_mutex_lock_init(int key)
 {
     /* TODO: [p2-task2] initialize mutex lock */
+    lock_kernel();
     for(int i=0;i<LOCK_NUM;i++){
         if(mlocks[i].key==key){
+            unlock_kernel();
             return i;
         }
     }
     for(int i=0;i<LOCK_NUM;i++){
         if(mlocks[i].key==-25&&mlocks[i].lock.status==UNLOCKED&&list_empty(&mlocks[i].block_queue)){
             mlocks[i].key=key;
+            unlock_kernel();
             return i;
         }
     }
+    unlock_kernel();
     return -1;
 }
 
@@ -73,40 +100,37 @@ void do_mutex_lock_acquire(int mlock_idx)
     if(mlock_idx<0||mlock_idx>=LOCK_NUM){
         return;
     }
-    while(!spin_lock_try_acquire(&mlocks[mlock_idx].lock)){
-        do_block(&current_running->list,&mlocks[mlock_idx].block_queue);
+    while(1){
+        lock_kernel();
+        if(spin_lock_try_acquire(&mlocks[mlock_idx].lock)){
+            mlocks[mlock_idx].owner=current_running->pid;
+            unlock_kernel();
+            return;
+        }
+        current_running->blocked_type=BLOCKED_MUTEX;
+        current_running->blocked_index=mlock_idx;
+        current_running->blocked_round=0;
+        do_block_blocked(&current_running->list,&mlocks[mlock_idx].block_queue);
+        do_scheduler_locked();
     }
-    mlocks[mlock_idx].owner=current_running->pid;
-    return;
 }
+    
 
 void do_mutex_lock_release(int mlock_idx)
 {
     /* TODO: [p2-task2] release mutex lock */
+    lock_kernel();
     if(mlock_idx<0||mlock_idx>=LOCK_NUM){
+        unlock_kernel();
         return;
     }
-    if(mlocks[mlock_idx].owner!=current_running->pid){
-        return;
-    }
-    mlocks[mlock_idx].owner=-1;
-    spin_lock_release(&mlocks[mlock_idx].lock);
-    if(!list_empty(&mlocks[mlock_idx].block_queue)){
-        list_node_t *node=mlocks[mlock_idx].block_queue.next;
-        do_unblock(node);
-    }
+    mutex_release_locked(mlock_idx,current_running->pid);
+    unlock_kernel();
 }
 
 void do_kill_release_mutex(pid_t pid){
     for(int i=0;i<LOCK_NUM;i++){
-        if(mlocks[i].owner==pid){
-            mlocks[i].owner=-1;
-            spin_lock_release(&mlocks[i].lock);
-            if(!list_empty(&mlocks[i].block_queue)){
-                list_node_t *node=mlocks[i].block_queue.next;
-                do_unblock(node);
-            }
-        }
+        mutex_release_locked(i,pid);
     }
 }
 
@@ -126,8 +150,10 @@ int do_barrier_init(int key, int goal){
     if(goal<=0){
         return -1;
     }
+    lock_kernel();
     for(int i=0;i<BARRIER_NUM;i++){
         if(barriers[i].key==key&&barriers[i].is_used==1){
+            unlock_kernel();
             return i;
         }
     }
@@ -138,9 +164,11 @@ int do_barrier_init(int key, int goal){
             barriers[i].target_num=goal;
             barriers[i].current_num=0;
             barriers[i].round=0;
+            unlock_kernel();
             return i;
         }
     }
+    unlock_kernel();
     return -1;
 }
 
@@ -148,7 +176,9 @@ void do_barrier_wait(int bar_idx){
     if(bar_idx<0||bar_idx>=BARRIER_NUM){
         return;
     }
+    lock_kernel();
     if(barriers[bar_idx].is_used==0){
+        unlock_kernel();
         return;
     }
     uint64_t pre_round=barriers[bar_idx].round;
@@ -156,33 +186,29 @@ void do_barrier_wait(int bar_idx){
     if(barriers[bar_idx].current_num==barriers[bar_idx].target_num){
         barriers[bar_idx].current_num=0;
         barriers[bar_idx].round++;
-        while(!list_empty(&barriers[bar_idx].block_queue)){
-            list_node_t *node=barriers[bar_idx].block_queue.next;
-            do_unblock(node);
-        }
-    }else{
-        while(barriers[bar_idx].round==pre_round&&barriers[bar_idx].is_used==1){
-            current_running->blocked_type=BLOCKED_BARRIER;
-            current_running->blocked_index=bar_idx;
-            current_running->blocked_round=pre_round;
-            do_block(&current_running->list,&barriers[bar_idx].block_queue);
-        }
+        wake_queue_locked(&barriers[bar_idx].block_queue);
+        unlock_kernel();
+        return;
     }
+    current_running->blocked_type=BLOCKED_BARRIER;
+    current_running->blocked_index=bar_idx;
+    current_running->blocked_round=pre_round;
+    do_block_blocked(&current_running->list,&barriers[bar_idx].block_queue);
+    do_scheduler_locked();
 }
 
 void do_barrier_destroy(int bar_idx){
     if(bar_idx<0||bar_idx>=BARRIER_NUM){
         return;
     }
+    lock_kernel();
     barriers[bar_idx].is_used=0;
     barriers[bar_idx].key=-25;
     barriers[bar_idx].target_num=0;
     barriers[bar_idx].current_num=0;
     barriers[bar_idx].round=0;
-    while(!list_empty(&barriers[bar_idx].block_queue)){
-        list_node_t *node=barriers[bar_idx].block_queue.next;
-        do_unblock(node);
-    }
+    wake_queue_locked(&barriers[bar_idx].block_queue);
+    unlock_kernel();
 }
 
 void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round){
@@ -196,7 +222,7 @@ void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round){
     barriers[bar_idx].round++;
     while(!list_empty(&barriers[bar_idx].block_queue)){
         list_node_t *node=barriers[bar_idx].block_queue.next;
-        do_unblock(node);
+        do_unblock_blocked(node);
     }
 }
 
@@ -210,8 +236,10 @@ void init_conditions(void){
 }
 
 int do_condition_init(int key){
+    lock_kernel();
     for(int i=0;i<CONDITION_NUM;i++){
         if(conditions[i].key==key&&conditions[i].is_used==1){
+            unlock_kernel();
             return i;
         }
     }
@@ -219,27 +247,30 @@ int do_condition_init(int key){
         if(conditions[i].is_used==0){
             conditions[i].is_used=1;
             conditions[i].key=key;
+            unlock_kernel();
             return i;
         }
     }
+    unlock_kernel();
     return -1;
 }
 
 void do_condition_wait(int cond_idx, int mutex_idx){
-    if(cond_idx<0||cond_idx>=CONDITION_NUM){
+    if(cond_idx<0||cond_idx>=CONDITION_NUM||mutex_idx<0||mutex_idx>=LOCK_NUM){
         return;
     }
-    if(mutex_idx<0||mutex_idx>=LOCK_NUM){
+    lock_kernel();
+    if(conditions[cond_idx].is_used==0||
+       mlocks[mutex_idx].owner!=current_running->pid){
+        unlock_kernel();
         return;
     }
-    if(conditions[cond_idx].is_used==0){
-        return;
-    }
-    if(mlocks[mutex_idx].owner!=current_running->pid){
-        return;
-    }
-    do_mutex_lock_release(mutex_idx);
-    do_block(&current_running->list,&conditions[cond_idx].block_queue);
+    mutex_release_locked(mutex_idx,current_running->pid);
+    current_running->blocked_type=BLOCKED_CONDITION;
+    current_running->blocked_index=cond_idx;
+    current_running->blocked_round=0;
+    do_block_blocked(&current_running->list,&conditions[cond_idx].block_queue);
+    do_scheduler_locked();
     do_mutex_lock_acquire(mutex_idx);
 }
 
@@ -247,38 +278,34 @@ void do_condition_signal(int cond_idx){
     if(cond_idx<0||cond_idx>=CONDITION_NUM){
         return;
     }
-    if(conditions[cond_idx].is_used==0){
-        return;
-    }
-    if(!list_empty(&conditions[cond_idx].block_queue)){
+    lock_kernel();
+    if(conditions[cond_idx].is_used==1&&!list_empty(&conditions[cond_idx].block_queue)){
         list_node_t *node=conditions[cond_idx].block_queue.next;
-        do_unblock(node);
+        do_unblock_blocked(node);
     }
+    unlock_kernel();
 }
 
 void do_condition_broadcast(int cond_idx){
     if(cond_idx<0||cond_idx>=CONDITION_NUM){
         return;
     }
-    if(conditions[cond_idx].is_used==0){
-        return;
+    lock_kernel();
+    if(conditions[cond_idx].is_used==1){
+        wake_queue_locked(&conditions[cond_idx].block_queue);
     }
-    while(!list_empty(&conditions[cond_idx].block_queue)){
-        list_node_t *node=conditions[cond_idx].block_queue.next;
-        do_unblock(node);
-    }
+    unlock_kernel();
 }
 
 void do_condition_destroy(int cond_idx){
     if(cond_idx<0||cond_idx>=CONDITION_NUM){
         return;
     }
+    lock_kernel();
     conditions[cond_idx].is_used=0;
     conditions[cond_idx].key=-25;
-    while(!list_empty(&conditions[cond_idx].block_queue)){
-        list_node_t *node=conditions[cond_idx].block_queue.next;
-        do_unblock(node);
-    }
+    wake_queue_locked(&conditions[cond_idx].block_queue);
+    unlock_kernel();
 }
 
 void init_mbox(){
@@ -295,11 +322,30 @@ void init_mbox(){
     }
 }
 
+static void reset_mbox_locked(int mbox_idx)
+{
+    mailboxes[mbox_idx].is_used=0;
+    mailboxes[mbox_idx].read_p=0;
+    mailboxes[mbox_idx].write_p=0;
+    mailboxes[mbox_idx].name[0]='\0';
+    mailboxes[mbox_idx].buffer[0]='\0';
+    mailboxes[mbox_idx].used_char=0;
+    mailboxes[mbox_idx].using_num=0;
+    wake_queue_locked(&mailboxes[mbox_idx].sent_queue);
+    wake_queue_locked(&mailboxes[mbox_idx].recv_queue);
+    mailboxes[mbox_idx].sent_queue.next=&mailboxes[mbox_idx].sent_queue;
+    mailboxes[mbox_idx].sent_queue.prev=&mailboxes[mbox_idx].sent_queue;
+    mailboxes[mbox_idx].recv_queue.next=&mailboxes[mbox_idx].recv_queue;
+    mailboxes[mbox_idx].recv_queue.prev=&mailboxes[mbox_idx].recv_queue;
+}
+
 int do_mbox_open(char *name){
+    lock_kernel();
     for(int i=0;i<MBOX_NUM;i++){
         if(mailboxes[i].is_used==1&&strcmp(mailboxes[i].name,name)==0){
             mailboxes[i].using_num++;
             current_running->mbox_open_count[i]++;
+            unlock_kernel();
             return i;
         }
     }
@@ -313,26 +359,37 @@ int do_mbox_open(char *name){
             mailboxes[i].write_p=0;
             mailboxes[i].buffer[0]='\0';
             current_running->mbox_open_count[i]++;
+            unlock_kernel();
             return i;
         }
     }
+    unlock_kernel();
     return -1;
 }
 
 int do_mbox_send(int mbox_idx, void * msg, int msg_length){
-    if(mbox_idx<0||mbox_idx>=MBOX_NUM){
-        return -1;
-    }
-    if(mailboxes[mbox_idx].is_used==0){
-        return -1;
-    }
-    if(msg_length>MAX_MBOX_LENGTH){
+    if(mbox_idx<0||mbox_idx>=MBOX_NUM||msg_length<0||msg_length>MAX_MBOX_LENGTH){
         return -1;
     }
     int blocked=0;
+    lock_kernel();
+    if(mailboxes[mbox_idx].is_used==0){
+        unlock_kernel();
+        return -1;
+    }
     while(MAX_MBOX_LENGTH-mailboxes[mbox_idx].used_char<msg_length){
-        do_block(&current_running->list,&mailboxes[mbox_idx].sent_queue);
+        current_running->blocked_type=BLOCKED_MBOX_SEND;
+        current_running->blocked_index=mbox_idx;
+        current_running->blocked_round=0;
+        do_block_blocked(&current_running->list,&mailboxes[mbox_idx].sent_queue);
+        do_scheduler_locked();
         blocked++;
+        lock_kernel();
+        if(mailboxes[mbox_idx].is_used==0||
+           current_running->mbox_open_count[mbox_idx]==0){
+            unlock_kernel();
+            return -1;
+        }
     }
     if(MAX_MBOX_LENGTH-mailboxes[mbox_idx].write_p<msg_length){
         memcpy(mailboxes[mbox_idx].buffer+mailboxes[mbox_idx].write_p,
@@ -347,28 +404,34 @@ int do_mbox_send(int mbox_idx, void * msg, int msg_length){
         mailboxes[mbox_idx].write_p+=msg_length;
     }
     mailboxes[mbox_idx].used_char+=msg_length;
-    
-    while(!list_empty(&mailboxes[mbox_idx].recv_queue)){
-        list_node_t *node=mailboxes[mbox_idx].recv_queue.next;
-        do_unblock(node);
-    }
+    wake_queue_locked(&mailboxes[mbox_idx].recv_queue);
+    unlock_kernel();
     return blocked;
 }
 
 int do_mbox_recv(int mbox_idx, void * msg, int msg_length){
-    if(mbox_idx<0||mbox_idx>=MBOX_NUM){
-        return -1;
-    }
-    if(mailboxes[mbox_idx].is_used==0){
-        return -1;
-    }
-    if(msg_length>MAX_MBOX_LENGTH){
+    if(mbox_idx<0||mbox_idx>=MBOX_NUM||msg_length<0||msg_length>MAX_MBOX_LENGTH){
         return -1;
     }
     int blocked=0;
+    lock_kernel();
+    if(mailboxes[mbox_idx].is_used==0){
+        unlock_kernel();
+        return -1;
+    }
     while(mailboxes[mbox_idx].used_char<msg_length){
-        do_block(&current_running->list,&mailboxes[mbox_idx].recv_queue);
+        current_running->blocked_type=BLOCKED_MBOX_RECV;
+        current_running->blocked_index=mbox_idx;
+        current_running->blocked_round=0;
+        do_block_blocked(&current_running->list,&mailboxes[mbox_idx].recv_queue);
+        do_scheduler_locked();
         blocked++;
+        lock_kernel();
+        if(mailboxes[mbox_idx].is_used==0||
+           current_running->mbox_open_count[mbox_idx]==0){
+            unlock_kernel();
+            return -1;
+        }
     }
     if(MAX_MBOX_LENGTH-mailboxes[mbox_idx].read_p<msg_length){
         memcpy(msg,mailboxes[mbox_idx].buffer+mailboxes[mbox_idx].read_p,
@@ -382,10 +445,8 @@ int do_mbox_recv(int mbox_idx, void * msg, int msg_length){
         mailboxes[mbox_idx].read_p+=msg_length;
     }
     mailboxes[mbox_idx].used_char-=msg_length;
-    while(!list_empty(&mailboxes[mbox_idx].sent_queue)){
-        list_node_t *node=mailboxes[mbox_idx].sent_queue.next;
-        do_unblock(node);
-    }
+    wake_queue_locked(&mailboxes[mbox_idx].sent_queue);
+    unlock_kernel();
     return blocked;
 }
 
@@ -393,28 +454,18 @@ void do_mbox_close(int mbox_idx){
     if(mbox_idx<0||mbox_idx>=MBOX_NUM){
         return;
     }
-    if(mailboxes[mbox_idx].is_used==0){
-        return;
-    }
-    if(current_running->mbox_open_count[mbox_idx]==0){
+    lock_kernel();
+    if(mailboxes[mbox_idx].is_used==0||
+       current_running->mbox_open_count[mbox_idx]==0){
+        unlock_kernel();
         return;
     }
     current_running->mbox_open_count[mbox_idx]--;
     mailboxes[mbox_idx].using_num--;
     if(mailboxes[mbox_idx].using_num==0){
-        mailboxes[mbox_idx].is_used=0;
-        mailboxes[mbox_idx].read_p=0;
-        mailboxes[mbox_idx].write_p=0;
-        mailboxes[mbox_idx].name[0]='\0';
-        mailboxes[mbox_idx].buffer[0]='\0';
-        mailboxes[mbox_idx].used_char=0;
-        mailboxes[mbox_idx].using_num=0;
-        mailboxes[mbox_idx].sent_queue.next=&mailboxes[mbox_idx].sent_queue;
-        mailboxes[mbox_idx].sent_queue.prev=&mailboxes[mbox_idx].sent_queue;
-        mailboxes[mbox_idx].recv_queue.next=&mailboxes[mbox_idx].recv_queue;
-        mailboxes[mbox_idx].recv_queue.prev=&mailboxes[mbox_idx].recv_queue;
-       
+        reset_mbox_locked(mbox_idx);
     }
+    unlock_kernel();
 }
 
 void do_mbox_close_all(struct pcb *task){
@@ -424,17 +475,7 @@ void do_mbox_close_all(struct pcb *task){
             mailboxes[i].using_num--;
         }
         if(mailboxes[i].is_used==1&&mailboxes[i].using_num==0){
-            mailboxes[i].is_used=0;
-            mailboxes[i].read_p=0;
-            mailboxes[i].write_p=0;
-            mailboxes[i].name[0]='\0';
-            mailboxes[i].buffer[0]='\0';
-            mailboxes[i].used_char=0;
-            mailboxes[i].using_num=0;
-            mailboxes[i].sent_queue.next=&mailboxes[i].sent_queue;
-            mailboxes[i].sent_queue.prev=&mailboxes[i].sent_queue;
-            mailboxes[i].recv_queue.next=&mailboxes[i].recv_queue;
-            mailboxes[i].recv_queue.prev=&mailboxes[i].recv_queue;
+            reset_mbox_locked(i);
         }
     }
 }

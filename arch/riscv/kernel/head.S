@@ -6,10 +6,16 @@
 #include <asm.h>
 #include <csr.h>
 
-#define KERNEL_STACK		0x50500000
+#define KERNEL_STACK0		0x50500000
+#define KERNEL_STACK1		0x504FF000
 
 .section ".entry_function","ax"
 ENTRY(_start)
+  fence
+	csrr t0, CSR_MHARTID
+  bnez t0, secondary
+
+
   /* Mask all interrupts */
   csrw CSR_SIE, zero
   csrw CSR_SIP, zero
@@ -26,8 +32,14 @@ clear_bss:
 
   /* TODO: [p1-task2] setup C environment */
 clear_bss_done:
-  li sp,KERNEL_STACK
+  li sp,KERNEL_STACK0
   j main
+
+secondary:
+  li sp,KERNEL_STACK1
+  csrc CSR_SIP, SIP_SSIP
+  j secondary_main
+
 
 loop:
   wfi

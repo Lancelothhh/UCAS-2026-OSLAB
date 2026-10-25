@@ -2,6 +2,7 @@
 #include <printk.h>
 #include <os/string.h>
 #include <os/sched.h>
+#include <os/smp.h>
 #include <os/irq.h>
 #include <os/kernel.h>
 
@@ -34,9 +35,11 @@ static void vt100_hidden_cursor()
     printv("%c[?25l", 27);
 }
 
+static void screen_reflush_locked(void);
+
 /* write a char */
 /* write a char */
-void screen_write_ch(char ch)
+static void screen_write_ch(char ch)
 {
     if (ch == '\n')
     {
@@ -85,22 +88,25 @@ void init_screen(void)
 void screen_clear(void)
 {
     int i, j;
-	vt100_clear();
+    lock_kernel();
+    vt100_clear();
     for (i = 0; i < SCREEN_HEIGHT; i++)
     {
         for (j = 0; j < SCREEN_WIDTH; j++)
         {
             new_screen[SCREEN_LOC(j, i)] = ' ';
-			old_screen[SCREEN_LOC(j, i)] = ' ';
+            old_screen[SCREEN_LOC(j, i)] = ' ';
         }
     }
     current_running->cursor_x = 0;
     current_running->cursor_y = 0;
-    screen_reflush();
+    screen_reflush_locked();
+    unlock_kernel();
 }
 
 void screen_move_cursor(int x, int y)
 {
+    lock_kernel();
     if (x >= SCREEN_WIDTH)
         x = SCREEN_WIDTH - 1;
     else if (x < 0)
@@ -112,20 +118,23 @@ void screen_move_cursor(int x, int y)
     current_running->cursor_x = x;
     current_running->cursor_y = y;
     vt100_move_cursor(x + 1, y + 1);
+    unlock_kernel();
 }
 
-
-
-void screen_write(char *buff)
+void screen_new_write(char *buff)
 {
     int i = 0;
     int l = strlen(buff);
 
+    lock_kernel();
     for (i = 0; i < l; i++)
     {
         screen_write_ch(buff[i]);
     }
+    screen_reflush_locked();
+    unlock_kernel();
 }
+
 
 /*
  * This function is used to print the serial port when the clock
@@ -133,7 +142,7 @@ void screen_write(char *buff)
  * the fact that in order to speed up printing, we only refresh
  * the characters that have been modified since this time.
  */
-void screen_reflush(void)
+static void screen_reflush_locked(void)
 {
     int i, j;
 
@@ -154,4 +163,11 @@ void screen_reflush(void)
 
     /* recover cursor position */
     vt100_move_cursor(current_running->cursor_x + 1, current_running->cursor_y + 1);
+}
+
+void screen_reflush(void)
+{
+    lock_kernel();
+    screen_reflush_locked();
+    unlock_kernel();
 }
