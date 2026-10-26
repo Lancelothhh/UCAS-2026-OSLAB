@@ -159,6 +159,7 @@ static void init_pcb(void)
             app_loc,
             &pcb[0],0,0);
         pcb[0].pid=1;
+        pcb[0].cpus_allowed=3; 
         pcb[0].status=TASK_READY;
         list_add_tail(&pcb[0].list,&ready_queue);
     
@@ -214,6 +215,8 @@ static void init_syscall(void)
     syscall[SYSCALL_MBOX_CLOSE] = (long (*)())do_mbox_close;
     syscall[SYSCALL_MBOX_SEND] = (long (*)())do_mbox_send;
     syscall[SYSCALL_MBOX_RECV] = (long (*)())do_mbox_recv;
+    syscall[SYSCALL_TASKSET] = (long (*)())do_taskset;
+    syscall[SYSCALL_TASKSET_PID] = (long (*)())do_taskset_pid;
 }
 /************************************************************/
 

@@ -262,4 +262,12 @@ int sys_mbox_recv(int mbox_idx, void *msg, int msg_length)
     /* TODO: [p3-task2] call invoke_syscall to implement sys_mbox_recv */
     return invoke_syscall(SYSCALL_MBOX_RECV,mbox_idx,(long)msg,msg_length,0,0);
 }
+
+int sys_taskset(char *name, int argc, char **argv, uint16_t mask){
+    return invoke_syscall(SYSCALL_TASKSET,(long)name,argc,(long)argv,mask,0);
+}
+
+int sys_taskset_pid(pid_t pid, uint16_t mask){
+    return invoke_syscall(SYSCALL_TASKSET_PID,pid,mask,0,0,0);
+}
 /************************************************************/

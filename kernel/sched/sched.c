@@ -45,16 +45,16 @@ void do_scheduler_locked(void)
     pcb_t *prev=current_running;
     if(prev->pid!=0&&prev->status==TASK_RUNNING){
         prev->status=TASK_READY;
+        prev->cpu_current=0;
         list_add_tail(&prev->list,&ready_queue);
     }
 
-    list_node_t *node = list_pop_front(&ready_queue);
-    if(node==NULL){
-        if(prev->status==TASK_RUNNING){
-            unlock_kernel();
-            return;
-        }else if(prev->status==TASK_BLOCKED || prev->status==TASK_EXITED){
-            int id=get_current_cpu_id();
+    int id=get_current_cpu_id();
+
+    list_node_t *node = ready_queue.next;
+    if(node==NULL||node==&ready_queue){
+        if(prev->status==TASK_BLOCKED || prev->status==TASK_EXITED){
+            
             if(id==0){
                 pid0_pcb0.status=TASK_RUNNING;
                 current_running=&pid0_pcb0;
@@ -71,8 +71,35 @@ void do_scheduler_locked(void)
         return;
     }
 
+    while(node!=&ready_queue){
+        pcb_t *mypcb=list_node_to_pcb(node);
+        if(mypcb->status==TASK_READY && (mypcb->cpus_allowed==3 || mypcb->cpus_allowed==id+1)){
+            node=&mypcb->list;
+            break;
+        }else if(node->next==&ready_queue){
+                if(id==0){
+                    pid0_pcb0.status=TASK_RUNNING;
+                    current_running=&pid0_pcb0;
+                    switch_to(prev,&pid0_pcb0);
+                    return;
+                }else if(id==1){
+                    pid0_pcb1.status=TASK_RUNNING;
+                    current_running=&pid0_pcb1;
+                    switch_to(prev,&pid0_pcb1);
+                    return;
+                }
+            
+            unlock_kernel();
+            return;
+        }else{
+            node=node->next;
+        }
+    }
+
+    list_del(node);
     pcb_t *next=list_node_to_pcb(node);
     next->status = TASK_RUNNING;
+    next->cpu_current=id+1;
     current_running=next;
     switch_to(prev, next);
 }
@@ -95,9 +122,9 @@ void do_sleep(uint32_t sleep_time)
     do_scheduler_locked();
 }
 
+//unused
 void do_block(list_node_t *pcb_node, list_head *queue)
 {
-    // TODO: [p2-task2] block the pcb task into the block queue
     lock_kernel();
     pcb_t *blocked_pcb=list_node_to_pcb(pcb_node);
     blocked_pcb->status=TASK_BLOCKED;
@@ -108,6 +135,7 @@ void do_block(list_node_t *pcb_node, list_head *queue)
 void do_block_blocked(list_node_t *pcb_node, list_head *queue){
     pcb_t *blocked_pcb=list_node_to_pcb(pcb_node);
     blocked_pcb->status=TASK_BLOCKED;
+    blocked_pcb->cpu_current=0;
     list_add_tail(pcb_node,queue);
 }
 
@@ -158,6 +186,8 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].blocked_type=BLOCKED_NONE;
             pcb[i].blocked_index=-1;
             pcb[i].blocked_round=0;
+            pcb[i].cpus_allowed=current_running->cpus_allowed;
+            pcb[i].cpu_current=0;
             for(int j=0;j<MBOX_NUM;j++){
                 pcb[i].mbox_open_count[j]=0;
             }
@@ -219,6 +249,7 @@ void do_exit(){
     current_running->blocked_type=BLOCKED_NONE;
     current_running->blocked_index=-1;
     current_running->blocked_round=0;
+    current_running->cpu_current=0;
 
     current_running->status=TASK_EXITED;
     do_scheduler_locked();
@@ -227,12 +258,17 @@ void do_exit(){
 void do_process_show(){
     pid_t pids[NUM_MAX_TASK];
     task_status_t statuses[NUM_MAX_TASK];
+    uint16_t cpus_allowed_list[NUM_MAX_TASK];
+    uint8_t cpu_current_list[NUM_MAX_TASK];
+
     int count=0;
     lock_kernel();
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].status!=TASK_EXITED && pcb[i].pid>0){
             pids[count]=pcb[i].pid;
             statuses[count]=pcb[i].status;
+            cpus_allowed_list[count]=pcb[i].cpus_allowed;
+            cpu_current_list[count]=pcb[i].cpu_current;
             count++;
         }
     }
@@ -246,7 +282,21 @@ void do_process_show(){
         case TASK_EXITED:  status = "EXITED"; break;
         default:           status = "UNKNOWN"; break;
         }
-        printk("TASK[%d] pid:%d status:%s\n", i, pids[i], status);
+        const char *cpu_allowed_str;
+        switch(cpus_allowed_list[i]) {
+            case 1: cpu_allowed_str="cpu0"; break;
+            case 2: cpu_allowed_str="cpu1"; break;
+            case 3: cpu_allowed_str="cpu0&cpu1"; break;
+            default: cpu_allowed_str="UNKNOWN"; break;
+        }
+        const char *cpu_current_str;
+        switch(cpu_current_list[i]) {
+            case 0: cpu_current_str="none"; break;
+            case 1: cpu_current_str="cpu0"; break;
+            case 2: cpu_current_str="cpu1"; break;
+            default: cpu_current_str="UNKNOWN"; break;
+        }
+        printk("TASK[%d] pid:%d status:%s cpu_current:%s cpu_allowed:%s\n", i, pids[i], status, cpu_current_str, cpu_allowed_str);
     }
 }
 
@@ -298,6 +348,7 @@ int do_kill(pid_t pid)
     target->blocked_type=BLOCKED_NONE;
     target->blocked_index=-1;
     target->blocked_round=0;
+    target->cpu_current=0;
 
     list_node_t *node=target->wait_list.next;
     while (node!=&target->wait_list) {
@@ -330,6 +381,90 @@ int do_waitpid(pid_t pid){
         }else if(pcb[i].pid==pid && pcb[i].status==TASK_EXITED){
             unlock_kernel();
             return pid;
+        }
+    }
+    unlock_kernel();
+    return 0;
+}
+
+int do_taskset(char *name, int argc, char **argv, uint16_t mask){
+    lock_kernel();
+    int i;
+    for(i=0;i<TASK_MAXNUM;i++){
+        if(strcmp(tasks[i].name,name)==0){
+            break;
+        }
+    }
+
+    if(i==TASK_MAXNUM){
+        unlock_kernel();
+        return 0;
+    }
+    
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].status==TASK_EXITED){
+            uint64_t app_loc=load_task_img(name,TASK_MAXNUM);
+            if(app_loc==0){
+                unlock_kernel();
+                return 0;
+            }
+
+            pcb[i].list.next=pcb[i].list.prev=&pcb[i].list;
+            pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
+            pcb[i].cursor_x=0;
+            pcb[i].cursor_y=0;
+            pcb[i].wakeup_time=0;
+            pcb[i].blocked_type=BLOCKED_NONE;
+            pcb[i].blocked_index=-1;
+            pcb[i].blocked_round=0;
+            pcb[i].cpus_allowed=mask;
+            pcb[i].cpu_current=0;
+            for(int j=0;j<MBOX_NUM;j++){
+                pcb[i].mbox_open_count[j]=0;
+            }
+            uint64_t total_char_size=0;
+
+            char **myargv=(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*));
+            for(int j=0;j<argc;j++){
+                total_char_size+=strlen(argv[j])+1;
+            }
+
+            uint64_t user_stack=INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            for(int j=0;j<argc;j++){
+                memcpy((uint8_t *)(uintptr_t)(INIT_USER_STACK + (i+1) * PAGE_SIZE 
+                - total_char_size -(argc+1)*sizeof(char*)),
+                (uint8_t *)(uintptr_t)argv[j], strlen(argv[j])+1);
+                myargv[j]=(char *)(INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
+                total_char_size-=strlen(argv[j])+1;
+            }
+            myargv[argc]=NULL;
+
+            user_stack-=user_stack%16;
+
+            init_pcb_stack(
+                INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
+                user_stack,
+                app_loc,
+                &pcb[i],argc,(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*)));
+            
+            pcb[i].pid=process_id++;
+            pcb[i].status=TASK_READY;
+            list_add_tail(&pcb[i].list,&ready_queue);
+            unlock_kernel();
+            return pcb[i].pid;
+        }
+    }
+    unlock_kernel();
+    return 0;
+}
+
+int do_taskset_pid(pid_t pid, uint16_t mask){
+    lock_kernel();
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        if(pcb[i].pid==pid && pcb[i].status!=TASK_EXITED){
+            pcb[i].cpus_allowed=mask;
+            unlock_kernel();
+            return 1;
         }
     }
     unlock_kernel();

@@ -35,4 +35,7 @@
 #define SYSCALL_MBOX_SEND 54
 #define SYSCALL_MBOX_RECV 55
 
+#define SYSCALL_TASKSET 57
+#define SYSCALL_TASKSET_PID 58
+
 #endif

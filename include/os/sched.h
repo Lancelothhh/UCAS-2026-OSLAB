@@ -103,6 +103,11 @@ typedef struct pcb
     int blocked_index;
     uint64_t blocked_round;
 
+    uint16_t cpus_allowed;
+    //1:cpu0, 2:cpu1, 3:cpu0&cpu1
+    uint8_t cpu_current;
+    //1:cpu0, 2:cpu1 0:no cpu
+
 } pcb_t;
 
 /* ready queue to run */
@@ -148,6 +153,8 @@ extern int do_kill(pid_t pid);
 extern int do_waitpid(pid_t pid);
 extern void do_process_show();
 extern pid_t do_getpid();
+extern int do_taskset(char *name, int argc, char **argv, uint16_t mask);
+extern int do_taskset_pid(pid_t pid, uint16_t mask);
 /************************************************************/
 //[p3-task1]
 void init_pcb_stack(ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point, pcb_t *pcb, int argc, char *argv[]);

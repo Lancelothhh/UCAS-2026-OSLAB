@@ -36,6 +36,40 @@
 #define SHELL_INPUT_MAX 128
 #define SHELL_WORD_MAX 16
 
+static int parse_mask(const char *text,uint16_t *mask){
+    uint32_t value=0;
+    uint32_t base=10;
+
+    if(!*text)return 0;
+    if(text[0]=='0'&&(text[1]=='x'||text[1]=='X')){
+        text+=2;
+        base=16;
+    }
+    if(!*text)return 0;
+
+    while(*text){
+        uint32_t digit;
+        if(*text>='0'&&*text<='9'){
+            digit=(uint32_t)(*text-'0');
+        }else if(base==16&&*text>='a'&&*text<='f'){
+            digit=(uint32_t)(*text-'a'+10);
+        }else if(base==16&&*text>='A'&&*text<='F'){
+            digit=(uint32_t)(*text-'A'+10);
+        }else{
+            return 0;
+        }
+
+        if(digit>=base)return 0;
+        value=value*base+digit;
+        if(value>3)return 0;
+        text++;
+    }
+
+    if(value==0)return 0;
+    *mask=(uint16_t)value;
+    return 1;
+}
+
 static int split_words(char *line, char *words[]){
     int count = 0;
     char *p = line;
@@ -180,8 +214,39 @@ int main(void)
                         printf("Failed to wait for pid %d.\n", pid);
                 }
             }
-        }
-        else{
+        }else if(strcmp(words[0],"taskset")==0){
+
+            uint16_t mask;
+
+            if(count>=3&&strcmp(words[1],"-p")!=0){
+                if(!parse_mask(words[1],&mask)){
+                    printf("Invalid mask. Use 0x1, 0x2, or 0x3.\n");
+                }else{
+                    char **task_argv=&words[2];
+                    int task_argc=count-2;
+                    int pid=sys_taskset(task_argv[0],task_argc,task_argv,mask);
+                    if(pid==0){
+                        printf("Cannot execute %s.\n",task_argv[0]);
+                    }else{
+                        printf("Started %s, pid = %d, mask = 0x%x.\n",task_argv[0],pid,mask);
+                    }
+                }
+            }else if(count==4&&strcmp(words[1],"-p")==0){
+                pid_t pid;
+                if(!parse_mask(words[2],&mask)||!parse_pid(words[3],&pid)){
+                    printf("Usage: taskset -p <mask> <pid>\n");
+                }else if(sys_taskset_pid(pid,mask)){
+                    printf("Updated pid %d mask to 0x%x.\n",pid,mask);
+                }else{
+                    printf("Process %d not found.\n",pid);
+                }
+            }else{
+                printf("Usage: taskset <mask> <name> [args...] | taskset -p <mask> <pid>\n");
+            }
+                
+            
+
+        }else{
             printf("Unknown command: %s\n", words[0]);
         }
 
