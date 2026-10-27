@@ -6,6 +6,7 @@
 #include <os/string.h>
 #include <os/mm.h>
 #include <os/loader.h>
+#include <common.h>
 #include <os/task.h>
 #include <screen.h>
 #include <printk.h>
@@ -107,6 +108,12 @@ void do_scheduler_locked(void)
 void do_scheduler(void)
 {
     lock_kernel();
+    if(current_running->kill_pending==1){
+        current_running->kill_pending=0;
+        unlock_kernel();
+        do_exit();
+        return;
+    }
     do_scheduler_locked();
 }
 
@@ -188,6 +195,7 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].blocked_round=0;
             pcb[i].cpus_allowed=current_running->cpus_allowed;
             pcb[i].cpu_current=0;
+            pcb[i].kill_pending=0;
             for(int j=0;j<MBOX_NUM;j++){
                 pcb[i].mbox_open_count[j]=0;
             }
@@ -323,6 +331,14 @@ int do_kill(pid_t pid)
     if (target==current_running) {
         unlock_kernel();
         do_exit();
+        return 1;
+    }
+
+    if(target->status==TASK_RUNNING){
+        target->kill_pending=1;
+        unsigned long hart_mask=1UL<<(target->cpu_current-1);
+        unlock_kernel();
+        send_ipi(&hart_mask);
         return 1;
     }
 

@@ -127,6 +127,9 @@ static void init_pcb(void)
         pcb[i].blocked_type=BLOCKED_NONE;
         pcb[i].blocked_index=-1;
         pcb[i].blocked_round=0;
+        pcb[i].cpus_allowed=0;
+        pcb[i].kill_pending=0;
+        pcb[i].cpu_current=0;
         for(int j=0;j<MBOX_NUM;j++){
             pcb[i].mbox_open_count[j]=0;
         }
@@ -135,7 +138,7 @@ static void init_pcb(void)
     
     //find shell
     int shell_idx=-1;
-    for(i=0;i<mytasknum && mytasknum < TASK_MAXNUM;i++){
+    for(i=0;i<mytasknum;i++){
         if(strcmp(tasks[i].name,shellname)==0){
             
             shell_idx=i;

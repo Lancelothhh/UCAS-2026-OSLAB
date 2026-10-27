@@ -108,6 +108,8 @@ typedef struct pcb
     uint8_t cpu_current;
     //1:cpu0, 2:cpu1 0:no cpu
 
+    uint8_t kill_pending;
+
 } pcb_t;
 
 /* ready queue to run */

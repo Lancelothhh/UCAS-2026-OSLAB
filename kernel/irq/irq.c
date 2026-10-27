@@ -1,8 +1,10 @@
 #include <os/irq.h>
 #include <os/time.h>
+#include <csr.h>
 #include <os/sched.h>
 #include <os/string.h>
 #include <os/kernel.h>
+#include <os/smp.h>
 #include <printk.h>
 #include <assert.h>
 #include <screen.h>
@@ -62,10 +64,23 @@ void init_exception()
     /* TODO: [p2-task4] initialize irq_table */
     /* NOTE: handle_int, handle_other, etc.*/
     irq_table[IRQC_S_TIMER]=handle_irq_timer;
+    irq_table[IRQC_S_SOFT]=handle_software_interrupt;
     
 
     /* TODO: [p2-task3] set up the entrypoint of exceptions */
     setup_exception();
+}
+
+void handle_software_interrupt(regs_context_t *regs, uint64_t stval, uint64_t scause){
+    lock_kernel();
+    unsigned long mask=SIP_SSIP;
+    asm volatile("csrc sip, %0"::"r"(mask):"memory");
+    if(current_running->kill_pending==1){
+        current_running->kill_pending=0;
+        unlock_kernel();
+        do_exit();
+    }
+    unlock_kernel();
 }
 
 void handle_other(regs_context_t *regs, uint64_t stval, uint64_t scause)
