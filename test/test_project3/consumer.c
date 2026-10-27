@@ -23,6 +23,9 @@ int main(int argc, char *argv[])
 
     int consumption = 1;
     int sum_consumption = 0;
+    int last_printed_consumption=0;
+    long time_base=sys_get_timebase();
+    long pre_tick=sys_get_tick();
 
     while (1)
     {
@@ -36,12 +39,27 @@ int main(int argc, char *argv[])
         *(num_staff) -= consumption;
         sum_consumption += consumption;
 
+        sys_mutex_release(handle_lock);
+
         int next;
         while((next = rand() % 3) == 0);
-        sys_move_cursor(0, print_location);
-        printf("> [TASK] Total consumed %d products. (Sleep %d seconds)", sum_consumption, next);
 
-        sys_mutex_release(handle_lock);
+        long after_tick=sys_get_tick();
+        long elapsed_ticks=after_tick-pre_tick;
+
+        if(elapsed_ticks>=time_base*2)
+        {
+            int consumed=sum_consumption-last_printed_consumption;
+            uint64_t speed100=(uint64_t)consumed*(uint64_t)time_base*100/(uint64_t)elapsed_ticks;
+
+            sys_move_cursor(0, print_location);
+            printf("> [TASK] Total consumed %d products, speed %u.%02u products/s (Sleep %d seconds)",
+                sum_consumption,(unsigned)(speed100/100),(unsigned)(speed100 % 100),next);
+
+            pre_tick=after_tick;
+            last_printed_consumption=sum_consumption;
+        }
+
         sys_sleep(next);
     }
 #endif

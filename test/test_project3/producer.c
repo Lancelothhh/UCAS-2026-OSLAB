@@ -22,10 +22,10 @@ int main(int argc, char *argv[])
     srand(clock());
 
     int i;
-    int production = 3;
+    int production = 1;
     int sum_production = 0;
 
-    for (i = 0; i < 10; i++)
+    for (i = 0; i < 100; i++)
     {
         sys_mutex_acquire(handle_lock);
 

@@ -50,6 +50,7 @@ typedef struct mutex_lock
     list_head block_queue;
     int key;
     pid_t owner;
+    spin_lock_t fine_grained_lock;
 } mutex_lock_t;
 
 void init_locks(void);
@@ -75,6 +76,8 @@ typedef struct barrier
     int is_used;
     int key;
 
+    spin_lock_t fine_grained_lock;
+
     
 
 } barrier_t;
@@ -93,6 +96,8 @@ typedef struct condition
     list_head block_queue;
     int is_used;
     int key;
+
+    spin_lock_t fine_grained_lock;
 } condition_t;
 
 #define CONDITION_NUM 16
@@ -131,6 +136,8 @@ typedef struct mailbox
     int write_p;
     int used_char;
     int using_num;
+
+    spin_lock_t fine_grained_lock;
 
 
 } mailbox_t;

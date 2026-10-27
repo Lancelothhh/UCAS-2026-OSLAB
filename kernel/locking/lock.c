@@ -29,6 +29,7 @@ void init_locks(void)
         list_node_t *node=&mlocks[i].block_queue;
         node->next=node;
         node->prev=node;
+        spin_lock_init(&mlocks[i].fine_grained_lock);
     }
 }
 
@@ -101,9 +102,19 @@ void do_mutex_lock_acquire(int mlock_idx)
         return;
     }
     while(1){
+        if(spin_lock_try_acquire(&mlocks[mlock_idx].fine_grained_lock)){
+            if(spin_lock_try_acquire(&mlocks[mlock_idx].lock)){
+                mlocks[mlock_idx].owner=current_running->pid;
+                spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
+                return;
+            }
+            spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
+        }
         lock_kernel();
+        spin_lock_acquire(&mlocks[mlock_idx].fine_grained_lock);
         if(spin_lock_try_acquire(&mlocks[mlock_idx].lock)){
             mlocks[mlock_idx].owner=current_running->pid;
+            spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
             unlock_kernel();
             return;
         }
@@ -111,6 +122,7 @@ void do_mutex_lock_acquire(int mlock_idx)
         current_running->blocked_index=mlock_idx;
         current_running->blocked_round=0;
         do_block_blocked(&current_running->list,&mlocks[mlock_idx].block_queue);
+        spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
         do_scheduler_locked();
     }
 }
@@ -119,18 +131,29 @@ void do_mutex_lock_acquire(int mlock_idx)
 void do_mutex_lock_release(int mlock_idx)
 {
     /* TODO: [p2-task2] release mutex lock */
-    lock_kernel();
     if(mlock_idx<0||mlock_idx>=LOCK_NUM){
-        unlock_kernel();
         return;
     }
+    spin_lock_acquire(&mlocks[mlock_idx].fine_grained_lock);
+    if(list_empty(&mlocks[mlock_idx].block_queue)&&mlocks[mlock_idx].owner==current_running->pid){
+        mlocks[mlock_idx].owner=-1;
+        spin_lock_release(&mlocks[mlock_idx].lock);
+        spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
+        return;
+    }
+    spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);    
+    lock_kernel();
+    spin_lock_acquire(&mlocks[mlock_idx].fine_grained_lock);
     mutex_release_locked(mlock_idx,current_running->pid);
+    spin_lock_release(&mlocks[mlock_idx].fine_grained_lock);
     unlock_kernel();
 }
 
 void do_kill_release_mutex(pid_t pid){
     for(int i=0;i<LOCK_NUM;i++){
+        spin_lock_acquire(&mlocks[i].fine_grained_lock);
         mutex_release_locked(i,pid);
+        spin_lock_release(&mlocks[i].fine_grained_lock);
     }
 }
 
@@ -143,6 +166,7 @@ void init_barriers(void){
         barriers[i].round=0;
         barriers[i].block_queue.next=&barriers[i].block_queue;
         barriers[i].block_queue.prev=&barriers[i].block_queue;
+        spin_lock_init(&barriers[i].fine_grained_lock);
     }
 }
 
@@ -152,22 +176,30 @@ int do_barrier_init(int key, int goal){
     }
     lock_kernel();
     for(int i=0;i<BARRIER_NUM;i++){
+        spin_lock_acquire(&barriers[i].fine_grained_lock);
         if(barriers[i].key==key&&barriers[i].is_used==1){
+            spin_lock_release(&barriers[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&barriers[i].fine_grained_lock);
     }
+    
     for(int i=0;i<BARRIER_NUM;i++){
+        spin_lock_acquire(&barriers[i].fine_grained_lock);
         if(barriers[i].is_used==0){
             barriers[i].is_used=1;
             barriers[i].key=key;
             barriers[i].target_num=goal;
             barriers[i].current_num=0;
             barriers[i].round=0;
+            spin_lock_release(&barriers[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&barriers[i].fine_grained_lock);
     }
+    
     unlock_kernel();
     return -1;
 }
@@ -177,7 +209,9 @@ void do_barrier_wait(int bar_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&barriers[bar_idx].fine_grained_lock);
     if(barriers[bar_idx].is_used==0){
+        spin_lock_release(&barriers[bar_idx].fine_grained_lock);
         unlock_kernel();
         return;
     }
@@ -187,6 +221,7 @@ void do_barrier_wait(int bar_idx){
         barriers[bar_idx].current_num=0;
         barriers[bar_idx].round++;
         wake_queue_locked(&barriers[bar_idx].block_queue);
+        spin_lock_release(&barriers[bar_idx].fine_grained_lock);
         unlock_kernel();
         return;
     }
@@ -194,6 +229,7 @@ void do_barrier_wait(int bar_idx){
     current_running->blocked_index=bar_idx;
     current_running->blocked_round=pre_round;
     do_block_blocked(&current_running->list,&barriers[bar_idx].block_queue);
+    spin_lock_release(&barriers[bar_idx].fine_grained_lock);
     do_scheduler_locked();
 }
 
@@ -202,12 +238,14 @@ void do_barrier_destroy(int bar_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&barriers[bar_idx].fine_grained_lock);
     barriers[bar_idx].is_used=0;
     barriers[bar_idx].key=-25;
     barriers[bar_idx].target_num=0;
     barriers[bar_idx].current_num=0;
     barriers[bar_idx].round=0;
     wake_queue_locked(&barriers[bar_idx].block_queue);
+    spin_lock_release(&barriers[bar_idx].fine_grained_lock);
     unlock_kernel();
 }
 
@@ -215,7 +253,9 @@ void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round){
     if(bar_idx<0||bar_idx>=BARRIER_NUM){
         return;
     }
+    spin_lock_acquire(&barriers[bar_idx].fine_grained_lock);
     if(barriers[bar_idx].is_used==0||barriers[bar_idx].round!=wait_round){
+        spin_lock_release(&barriers[bar_idx].fine_grained_lock);
         return;
     }
     barriers[bar_idx].current_num=0;
@@ -224,6 +264,7 @@ void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round){
         list_node_t *node=barriers[bar_idx].block_queue.next;
         do_unblock_blocked(node);
     }
+    spin_lock_release(&barriers[bar_idx].fine_grained_lock);
 }
 
 void init_conditions(void){
@@ -232,24 +273,31 @@ void init_conditions(void){
         conditions[i].key=-25;
         conditions[i].block_queue.next=&conditions[i].block_queue;
         conditions[i].block_queue.prev=&conditions[i].block_queue;
+        spin_lock_init(&conditions[i].fine_grained_lock);
     }
 }
 
 int do_condition_init(int key){
     lock_kernel();
     for(int i=0;i<CONDITION_NUM;i++){
+        spin_lock_acquire(&conditions[i].fine_grained_lock);
         if(conditions[i].key==key&&conditions[i].is_used==1){
+            spin_lock_release(&conditions[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&conditions[i].fine_grained_lock);
     }
     for(int i=0;i<CONDITION_NUM;i++){
+        spin_lock_acquire(&conditions[i].fine_grained_lock);
         if(conditions[i].is_used==0){
             conditions[i].is_used=1;
             conditions[i].key=key;
+            spin_lock_release(&conditions[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&conditions[i].fine_grained_lock);
     }
     unlock_kernel();
     return -1;
@@ -260,16 +308,22 @@ void do_condition_wait(int cond_idx, int mutex_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&conditions[cond_idx].fine_grained_lock);
+    spin_lock_acquire(&mlocks[mutex_idx].fine_grained_lock);
     if(conditions[cond_idx].is_used==0||
-       mlocks[mutex_idx].owner!=current_running->pid){
+        mlocks[mutex_idx].owner!=current_running->pid){
+        spin_lock_release(&mlocks[mutex_idx].fine_grained_lock);
+        spin_lock_release(&conditions[cond_idx].fine_grained_lock);
         unlock_kernel();
         return;
     }
-    mutex_release_locked(mutex_idx,current_running->pid);
     current_running->blocked_type=BLOCKED_CONDITION;
     current_running->blocked_index=cond_idx;
     current_running->blocked_round=0;
     do_block_blocked(&current_running->list,&conditions[cond_idx].block_queue);
+    mutex_release_locked(mutex_idx,current_running->pid);
+    spin_lock_release(&mlocks[mutex_idx].fine_grained_lock);
+    spin_lock_release(&conditions[cond_idx].fine_grained_lock);
     do_scheduler_locked();
     do_mutex_lock_acquire(mutex_idx);
 }
@@ -279,10 +333,12 @@ void do_condition_signal(int cond_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&conditions[cond_idx].fine_grained_lock);
     if(conditions[cond_idx].is_used==1&&!list_empty(&conditions[cond_idx].block_queue)){
         list_node_t *node=conditions[cond_idx].block_queue.next;
         do_unblock_blocked(node);
     }
+    spin_lock_release(&conditions[cond_idx].fine_grained_lock);
     unlock_kernel();
 }
 
@@ -291,9 +347,11 @@ void do_condition_broadcast(int cond_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&conditions[cond_idx].fine_grained_lock);
     if(conditions[cond_idx].is_used==1){
         wake_queue_locked(&conditions[cond_idx].block_queue);
     }
+    spin_lock_release(&conditions[cond_idx].fine_grained_lock);
     unlock_kernel();
 }
 
@@ -302,9 +360,11 @@ void do_condition_destroy(int cond_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&conditions[cond_idx].fine_grained_lock);
     conditions[cond_idx].is_used=0;
     conditions[cond_idx].key=-25;
     wake_queue_locked(&conditions[cond_idx].block_queue);
+    spin_lock_release(&conditions[cond_idx].fine_grained_lock);
     unlock_kernel();
 }
 
@@ -319,6 +379,9 @@ void init_mbox(){
         mailboxes[i].sent_queue.prev=&mailboxes[i].sent_queue;
         mailboxes[i].recv_queue.next=&mailboxes[i].recv_queue;
         mailboxes[i].recv_queue.prev=&mailboxes[i].recv_queue;
+        mailboxes[i].used_char=0;
+        mailboxes[i].using_num=0;
+        spin_lock_init(&mailboxes[i].fine_grained_lock);
     }
 }
 
@@ -342,14 +405,18 @@ static void reset_mbox_locked(int mbox_idx)
 int do_mbox_open(char *name){
     lock_kernel();
     for(int i=0;i<MBOX_NUM;i++){
+        spin_lock_acquire(&mailboxes[i].fine_grained_lock);
         if(mailboxes[i].is_used==1&&strcmp(mailboxes[i].name,name)==0){
             mailboxes[i].using_num++;
             current_running->mbox_open_count[i]++;
+            spin_lock_release(&mailboxes[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&mailboxes[i].fine_grained_lock);
     }
     for(int i=0;i<MBOX_NUM;i++){
+        spin_lock_acquire(&mailboxes[i].fine_grained_lock);
         if(mailboxes[i].is_used==0){
             mailboxes[i].is_used=1;
             strcpy(mailboxes[i].name,name);
@@ -359,9 +426,11 @@ int do_mbox_open(char *name){
             mailboxes[i].write_p=0;
             mailboxes[i].buffer[0]='\0';
             current_running->mbox_open_count[i]++;
+            spin_lock_release(&mailboxes[i].fine_grained_lock);
             unlock_kernel();
             return i;
         }
+        spin_lock_release(&mailboxes[i].fine_grained_lock);
     }
     unlock_kernel();
     return -1;
@@ -372,22 +441,34 @@ int do_mbox_send(int mbox_idx, void * msg, int msg_length){
         return -1;
     }
     int blocked=0;
-    lock_kernel();
+    spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
     if(mailboxes[mbox_idx].is_used==0){
-        unlock_kernel();
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
         return -1;
     }
     while(MAX_MBOX_LENGTH-mailboxes[mbox_idx].used_char<msg_length){
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+        lock_kernel();
+        spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
+        if(mailboxes[mbox_idx].is_used==0){
+            spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+            unlock_kernel();
+            return -1;
+        }else if(MAX_MBOX_LENGTH-mailboxes[mbox_idx].used_char>=msg_length){
+            unlock_kernel();
+            break;
+        }
         current_running->blocked_type=BLOCKED_MBOX_SEND;
         current_running->blocked_index=mbox_idx;
         current_running->blocked_round=0;
+        
         do_block_blocked(&current_running->list,&mailboxes[mbox_idx].sent_queue);
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
         do_scheduler_locked();
         blocked++;
-        lock_kernel();
-        if(mailboxes[mbox_idx].is_used==0||
-           current_running->mbox_open_count[mbox_idx]==0){
-            unlock_kernel();
+        spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
+        if(mailboxes[mbox_idx].is_used==0){
+            spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
             return -1;
         }
     }
@@ -404,7 +485,11 @@ int do_mbox_send(int mbox_idx, void * msg, int msg_length){
         mailboxes[mbox_idx].write_p+=msg_length;
     }
     mailboxes[mbox_idx].used_char+=msg_length;
+    spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+    lock_kernel();
+    spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
     wake_queue_locked(&mailboxes[mbox_idx].recv_queue);
+    spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
     unlock_kernel();
     return blocked;
 }
@@ -414,22 +499,33 @@ int do_mbox_recv(int mbox_idx, void * msg, int msg_length){
         return -1;
     }
     int blocked=0;
-    lock_kernel();
+    spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
     if(mailboxes[mbox_idx].is_used==0){
-        unlock_kernel();
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
         return -1;
     }
     while(mailboxes[mbox_idx].used_char<msg_length){
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+        lock_kernel();
+        spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
+        if(mailboxes[mbox_idx].is_used==0){
+            spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+            unlock_kernel();
+            return -1;
+        }else if(mailboxes[mbox_idx].used_char>=msg_length){
+            unlock_kernel();
+            break;
+        }
         current_running->blocked_type=BLOCKED_MBOX_RECV;
         current_running->blocked_index=mbox_idx;
         current_running->blocked_round=0;
         do_block_blocked(&current_running->list,&mailboxes[mbox_idx].recv_queue);
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
         do_scheduler_locked();
         blocked++;
-        lock_kernel();
-        if(mailboxes[mbox_idx].is_used==0||
-           current_running->mbox_open_count[mbox_idx]==0){
-            unlock_kernel();
+        spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
+        if(mailboxes[mbox_idx].is_used==0){
+            spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
             return -1;
         }
     }
@@ -445,7 +541,11 @@ int do_mbox_recv(int mbox_idx, void * msg, int msg_length){
         mailboxes[mbox_idx].read_p+=msg_length;
     }
     mailboxes[mbox_idx].used_char-=msg_length;
+    spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
+    lock_kernel();
+    spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
     wake_queue_locked(&mailboxes[mbox_idx].sent_queue);
+    spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
     unlock_kernel();
     return blocked;
 }
@@ -455,8 +555,10 @@ void do_mbox_close(int mbox_idx){
         return;
     }
     lock_kernel();
+    spin_lock_acquire(&mailboxes[mbox_idx].fine_grained_lock);
     if(mailboxes[mbox_idx].is_used==0||
        current_running->mbox_open_count[mbox_idx]==0){
+        spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
         unlock_kernel();
         return;
     }
@@ -465,17 +567,22 @@ void do_mbox_close(int mbox_idx){
     if(mailboxes[mbox_idx].using_num==0){
         reset_mbox_locked(mbox_idx);
     }
+    spin_lock_release(&mailboxes[mbox_idx].fine_grained_lock);
     unlock_kernel();
 }
 
 void do_mbox_close_all(struct pcb *task){
     for(int i=0;i<MBOX_NUM;i++){
+        spin_lock_acquire(&mailboxes[i].fine_grained_lock);
         while(task->mbox_open_count[i]>0){
             task->mbox_open_count[i]--;
             mailboxes[i].using_num--;
         }
         if(mailboxes[i].is_used==1&&mailboxes[i].using_num==0){
             reset_mbox_locked(i);
+            spin_lock_release(&mailboxes[i].fine_grained_lock);
+            continue;
         }
+        spin_lock_release(&mailboxes[i].fine_grained_lock);
     }
 }

@@ -12,6 +12,8 @@ ENTRY(setup_exception)
   li t1,SR_SIE
   or t0, t0, t1
   csrw CSR_SSTATUS, t0
+  li t0, SIE_SSIE
+  csrs CSR_SIE, t0
 
   jr ra
   
