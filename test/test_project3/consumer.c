@@ -56,8 +56,6 @@ int main(int argc, char *argv[])
 
         sys_mutex_release(handle_lock);
 
-        int next;
-        while((next = rand() % 3) == 0);
 
         long now_tick=sys_get_tick();
         long elapsed_ticks=now_tick-start_tick;
@@ -78,14 +76,13 @@ int main(int argc, char *argv[])
             uint64_t recent_speed100=(uint64_t)window_consumption*(uint64_t)time_base*100/(uint64_t)window_ticks;
 
             sys_move_cursor(0,print_location);
-            printf("> [TASK] Total %d, total avg %u.%02u, recent avg %u.%02u products/s (Sleep %d seconds)",
+            printf("> [TASK] Total %d, total avg %u.%02u, recent avg %u.%02u products/s ",
                 sum_consumption,(unsigned)(total_speed100/100),(unsigned)(total_speed100%100),
-                (unsigned)(recent_speed100/100),(unsigned)(recent_speed100%100),next);
+                (unsigned)(recent_speed100/100),(unsigned)(recent_speed100%100));
 
             last_print_tick=now_tick;
         }
 
-        sys_sleep(next);
     }
 #endif
 
