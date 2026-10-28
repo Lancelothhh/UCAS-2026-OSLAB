@@ -2,13 +2,15 @@
 #include <printk.h>
 #include <os/string.h>
 #include <os/sched.h>
-#include <os/smp.h>
+#include <os/lock.h>
 #include <os/irq.h>
 #include <os/kernel.h>
 
 #define SCREEN_WIDTH    80
 #define SCREEN_HEIGHT   50
 #define SCREEN_LOC(x, y) ((y) * SCREEN_WIDTH + (x))
+
+static spin_lock_t screen_lock;
 
 /* screen buffer */
 char new_screen[SCREEN_HEIGHT * SCREEN_WIDTH] = {0};
@@ -80,6 +82,7 @@ static void screen_write_ch(char ch)
 
 void init_screen(void)
 {
+    spin_lock_init(&screen_lock);
     vt100_hidden_cursor();
     vt100_clear();
     screen_clear();
@@ -88,7 +91,7 @@ void init_screen(void)
 void screen_clear(void)
 {
     int i, j;
-    lock_kernel();
+    spin_lock_acquire(&screen_lock);
     vt100_clear();
     for (i = 0; i < SCREEN_HEIGHT; i++)
     {
@@ -101,12 +104,12 @@ void screen_clear(void)
     current_running->cursor_x = 0;
     current_running->cursor_y = 0;
     screen_reflush_locked();
-    unlock_kernel();
+    spin_lock_release(&screen_lock);
 }
 
 void screen_move_cursor(int x, int y)
 {
-    lock_kernel();
+    spin_lock_acquire(&screen_lock);
     if (x >= SCREEN_WIDTH)
         x = SCREEN_WIDTH - 1;
     else if (x < 0)
@@ -118,7 +121,7 @@ void screen_move_cursor(int x, int y)
     current_running->cursor_x = x;
     current_running->cursor_y = y;
     vt100_move_cursor(x + 1, y + 1);
-    unlock_kernel();
+    spin_lock_release(&screen_lock);
 }
 
 void screen_new_write(char *buff)
@@ -126,13 +129,13 @@ void screen_new_write(char *buff)
     int i = 0;
     int l = strlen(buff);
 
-    lock_kernel();
+    spin_lock_acquire(&screen_lock);
     for (i = 0; i < l; i++)
     {
         screen_write_ch(buff[i]);
     }
     screen_reflush_locked();
-    unlock_kernel();
+    spin_lock_release(&screen_lock);
 }
 
 
@@ -167,7 +170,7 @@ static void screen_reflush_locked(void)
 
 void screen_reflush(void)
 {
-    lock_kernel();
+    spin_lock_acquire(&screen_lock);
     screen_reflush_locked();
-    unlock_kernel();
+    spin_lock_release(&screen_lock);
 }
