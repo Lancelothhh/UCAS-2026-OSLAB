@@ -127,6 +127,7 @@ static void init_pcb(void)
         pcb[i].blocked_type=BLOCKED_NONE;
         pcb[i].blocked_index=-1;
         pcb[i].blocked_round=0;
+        pcb[i].barrier_mask=0;
         pcb[i].cpus_allowed=0;
         pcb[i].kill_pending=0;
         pcb[i].cpu_current=0;

@@ -74,6 +74,7 @@ typedef struct barrier
     uint64_t round;
     list_head block_queue;
     int is_used;
+    int is_broken;
     int key;
 
     spin_lock_t fine_grained_lock;
@@ -88,7 +89,7 @@ void init_barriers(void);
 int do_barrier_init(int key, int goal);
 void do_barrier_wait(int bar_idx);
 void do_barrier_destroy(int bar_idx);
-void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round);
+void do_barrier_process_exit(struct pcb *process);
 
 typedef struct condition
 {

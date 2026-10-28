@@ -102,6 +102,7 @@ typedef struct pcb
     blocked_type_t blocked_type;
     int blocked_index;
     uint64_t blocked_round;
+    uint32_t barrier_mask;
 
     uint16_t cpus_allowed;
     //1:cpu0, 2:cpu1, 3:cpu0&cpu1
