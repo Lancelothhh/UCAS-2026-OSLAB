@@ -193,6 +193,7 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].blocked_type=BLOCKED_NONE;
             pcb[i].blocked_index=-1;
             pcb[i].blocked_round=0;
+            pcb[i].barrier_mask=0;
             pcb[i].cpus_allowed=current_running->cpus_allowed;
             pcb[i].cpu_current=0;
             pcb[i].kill_pending=0;
@@ -245,6 +246,7 @@ void do_exit(){
         unlock_kernel();
         return; 
     }
+    do_barrier_process_exit(current_running);
     list_node_t *node=current_running->wait_list.next;
      while (node!=&current_running->wait_list) {
         list_node_t *next = node->next;
@@ -348,16 +350,9 @@ int do_kill(pid_t pid)
         return 0;
     }
 
-    int was_blocked=(target->status==TASK_BLOCKED);
-    blocked_type_t blocked_type=target->blocked_type;
-    int blocked_index=target->blocked_index;
-    uint64_t blocked_round=target->blocked_round;
     list_del(&target->list);
     target->status = TASK_EXITED;
-
-    if(was_blocked&&blocked_type==BLOCKED_BARRIER){
-        do_barrier_cancel_wait(blocked_index,blocked_round);
-    }
+    do_barrier_process_exit(target);
 
     do_kill_release_mutex(target->pid);
     do_mbox_close_all(target);
@@ -433,6 +428,7 @@ int do_taskset(char *name, int argc, char **argv, uint16_t mask){
             pcb[i].blocked_type=BLOCKED_NONE;
             pcb[i].blocked_index=-1;
             pcb[i].blocked_round=0;
+            pcb[i].barrier_mask=0;
             pcb[i].cpus_allowed=mask;
             pcb[i].cpu_current=0;
             for(int j=0;j<MBOX_NUM;j++){

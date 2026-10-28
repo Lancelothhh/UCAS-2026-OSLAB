@@ -141,6 +141,7 @@ void init_barriers(void){
         barriers[i].target_num=0;
         barriers[i].current_num=0;
         barriers[i].round=0;
+        barriers[i].is_broken=0;
         barriers[i].block_queue.next=&barriers[i].block_queue;
         barriers[i].block_queue.prev=&barriers[i].block_queue;
     }
@@ -164,6 +165,7 @@ int do_barrier_init(int key, int goal){
             barriers[i].target_num=goal;
             barriers[i].current_num=0;
             barriers[i].round=0;
+            barriers[i].is_broken=0;
             unlock_kernel();
             return i;
         }
@@ -177,10 +179,11 @@ void do_barrier_wait(int bar_idx){
         return;
     }
     lock_kernel();
-    if(barriers[bar_idx].is_used==0){
+    if(barriers[bar_idx].is_used==0||barriers[bar_idx].is_broken==1){
         unlock_kernel();
         return;
     }
+    current_running->barrier_mask|=(1U<<bar_idx);
     uint64_t pre_round=barriers[bar_idx].round;
     barriers[bar_idx].current_num++;
     if(barriers[bar_idx].current_num==barriers[bar_idx].target_num){
@@ -207,23 +210,30 @@ void do_barrier_destroy(int bar_idx){
     barriers[bar_idx].target_num=0;
     barriers[bar_idx].current_num=0;
     barriers[bar_idx].round=0;
+    barriers[bar_idx].is_broken=0;
+    for(int i=0;i<NUM_MAX_TASK;i++){
+        pcb[i].barrier_mask&=~(1U<<bar_idx);
+    }
     wake_queue_locked(&barriers[bar_idx].block_queue);
     unlock_kernel();
 }
 
-void do_barrier_cancel_wait(int bar_idx, uint64_t wait_round){
-    if(bar_idx<0||bar_idx>=BARRIER_NUM){
-        return;
+void do_barrier_process_exit(struct pcb *process){
+    for(int i=0;i<BARRIER_NUM;i++){
+        if((process->barrier_mask&(1U<<i))==0){
+            continue;
+        }
+        if(barriers[i].is_used==1&&barriers[i].is_broken==0){
+            barriers[i].is_broken=1;
+            barriers[i].current_num=0;
+            barriers[i].round++;
+            while(!list_empty(&barriers[i].block_queue)){
+                list_node_t *node=barriers[i].block_queue.next;
+                do_unblock_blocked(node);
+            }
+        }
     }
-    if(barriers[bar_idx].is_used==0||barriers[bar_idx].round!=wait_round){
-        return;
-    }
-    barriers[bar_idx].current_num=0;
-    barriers[bar_idx].round++;
-    while(!list_empty(&barriers[bar_idx].block_queue)){
-        list_node_t *node=barriers[bar_idx].block_queue.next;
-        do_unblock_blocked(node);
-    }
+    process->barrier_mask=0;
 }
 
 void init_conditions(void){
