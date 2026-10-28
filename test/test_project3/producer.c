@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
-#include <time.h>
 #include <assert.h>
 
 int main(int argc, char *argv[])
@@ -18,31 +17,19 @@ int main(int argc, char *argv[])
     int handle_lock = atoi(argv[3]);
     int * num_staff = (int *)(atoi(argv[4])); 
 
-    // Set random seed
-    srand(clock());
+    int production=1;
 
-    int i;
-    int production = 1;
-    int sum_production = 0;
+    sys_move_cursor(0,print_location);
+    printf("> [TASK] Producer running.");
 
-    for (i = 0; i < 100; i++)
+    while(1)
     {
         sys_mutex_acquire(handle_lock);
 
         (*num_staff) += production;
-        sum_production += production;
 
         sys_mutex_release(handle_lock);
-
-        sys_move_cursor(0, print_location);
-        int next;
-        while((next = rand() % 5) == 0);
-        printf("> [TASK] Total produced %d products. (next in %d seconds)", sum_production, next);
-
-        // condition_signal(&condition);
         sys_condition_broadcast(handle_cond);
-
-        sys_sleep(next);
     }  
 #endif
     
