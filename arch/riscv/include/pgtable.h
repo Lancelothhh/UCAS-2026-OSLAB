@@ -64,6 +64,7 @@ static inline void set_satp(
 #define _PAGE_SOFT (1 << 8)     /* Reserved for software */
 
 #define _PAGE_PFN_SHIFT 10lu
+#define _PAGE_PFN_MASK ((1lu << (64 - _PAGE_PFN_SHIFT)) - 1)
 
 #define VA_MASK ((1lu << 39) - 1)
 
@@ -76,42 +77,58 @@ typedef uint64_t PTE;
 static inline uintptr_t kva2pa(uintptr_t kva)
 {
     /* TODO: [P4-task1] */
+    return kva-0XFFFFFFC000000000lu;
 }
 
 static inline uintptr_t pa2kva(uintptr_t pa)
 {
     /* TODO: [P4-task1] */
+    return pa+0XFFFFFFC000000000lu;
 }
 
 /* get physical page addr from PTE 'entry' */
 static inline uint64_t get_pa(PTE entry)
 {
     /* TODO: [P4-task1] */
+    uint64_t pfn=entry>>_PAGE_PFN_SHIFT;
+    return pfn<<NORMAL_PAGE_SHIFT;
 }
 
 /* Get/Set page frame number of the `entry` */
 static inline long get_pfn(PTE entry)
 {
     /* TODO: [P4-task1] */
+    return entry>>_PAGE_PFN_SHIFT;
 }
 static inline void set_pfn(PTE *entry, uint64_t pfn)
 {
     /* TODO: [P4-task1] */
+    *entry=(*entry&((1<<_PAGE_PFN_SHIFT)-1));
+    uint64_t pfn_shifted=pfn<<_PAGE_PFN_SHIFT;
+    pfn_shifted&=_PAGE_PFN_MASK;
+    *entry|=pfn_shifted;
 }
 
 /* Get/Set attribute(s) of the `entry` */
 static inline long get_attribute(PTE entry, uint64_t mask)
 {
     /* TODO: [P4-task1] */
+    return entry&mask;
 }
 static inline void set_attribute(PTE *entry, uint64_t bits)
 {
     /* TODO: [P4-task1] */
+    uint64_t bits_mask=bits&((1<<_PAGE_PFN_SHIFT)-1);
+    *entry=(*entry&(~bits_mask))|bits_mask;
 }
 
 static inline void clear_pgdir(uintptr_t pgdir_addr)
 {
     /* TODO: [P4-task1] */
+    for(int i=0;i<NUM_PTE_ENTRY;i++){
+        PTE *entry=(PTE *)(pgdir_addr+i*sizeof(PTE));
+        *entry=0;
+    }
 }
 
 #endif  // PGTABLE_H

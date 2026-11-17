@@ -12,11 +12,16 @@
 #include <os/smp.h>
 #include <os/time.h>
 #include <sys/syscall.h>
+#include <atomic.h>
 #include <screen.h>
 #include <printk.h>
 #include <assert.h>
 #include <type.h>
 #include <csr.h>
+
+int secondary_online=0;
+int tlb_done=0;
+int secondary_tlb_done=0;
 
 extern void ret_from_exception();
 
@@ -138,34 +143,34 @@ static void init_pcb(void)
     }
     
     //find shell
-    int shell_idx=-1;
-    for(i=0;i<mytasknum;i++){
-        if(strcmp(tasks[i].name,shellname)==0){
+    // int shell_idx=-1;
+    // for(i=0;i<mytasknum;i++){
+    //     if(strcmp(tasks[i].name,shellname)==0){
             
-            shell_idx=i;
-            break;
-        }else{
-            continue;
-        }
-    }
-        if(shell_idx>=NUM_MAX_TASK || shell_idx<0){
-            printk("Too many or no tasks found!\n");
-            return;
-        }
-        uint64_t app_loc=load_task_img(tasks[shell_idx].name,mytasknum);
-        if(app_loc==0){
-            printk("Load task %s failed!\n",tasks[shell_idx].name);
-            return;
-        }
-        init_pcb_stack(
-            INIT_KERNEL_STACK + 2 * PAGE_SIZE,
-            INIT_USER_STACK + PAGE_SIZE,
-            app_loc,
-            &pcb[0],0,0);
-        pcb[0].pid=1;
-        pcb[0].cpus_allowed=3; 
-        pcb[0].status=TASK_READY;
-        list_add_tail(&pcb[0].list,&ready_queue);
+    //         shell_idx=i;
+    //         break;
+    //     }else{
+    //         continue;
+    //     }
+    // }
+    //     if(shell_idx>=NUM_MAX_TASK || shell_idx<0){
+    //         printk("Too many or no tasks found!\n");
+    //         return;
+    //     }
+    //     uint64_t app_loc=load_task_img(tasks[shell_idx].name,mytasknum);
+    //     if(app_loc==0){
+    //         printk("Load task %s failed!\n",tasks[shell_idx].name);
+    //         return;
+    //     }
+    //     init_pcb_stack(
+    //         INIT_KERNEL_STACK + 2 * PAGE_SIZE,
+    //         INIT_USER_STACK + PAGE_SIZE,
+    //         app_loc,
+    //         &pcb[0],0,0);
+    //     pcb[0].pid=1;
+    //     pcb[0].cpus_allowed=3; 
+    //     pcb[0].status=TASK_READY;
+    //     list_add_tail(&pcb[0].list,&ready_queue);
     
     
     process_id++;
@@ -233,6 +238,16 @@ static void kernel_brake(void)
         __asm__ volatile("wfi");
 }
 
+static void clear_boot_mapping(){
+    PTE *pgdir=(PTE *)pa2kva(PGDIR_PA);
+    PTE *pmd=(PTE *)pa2kva(get_pa(pgdir[1]));
+    for(uintptr_t va=0x50000000lu;va<0x51000000lu;va+=LARGE_PAGE_SIZE){
+        uint64_t vpn1=(va>>LARGE_PAGE_SHIFT)&(NUM_PTE_ENTRY-1);
+        pmd[vpn1]=0;
+    }
+    local_flush_tlb_all();
+}
+
 /************************************************************/
 
 int main(void)
@@ -288,6 +303,13 @@ int main(void)
      * NOTE: if you use SMP, then every CPU core should call
      *  `kernel_brake()` to stop executing!
      */
+
+    while(atomic_swap(0,(ptr_t)&secondary_online) == 0);
+    clear_boot_mapping();
+    tlb_done=1;
+    while(atomic_swap(0,(ptr_t)&secondary_tlb_done) == 0);
+    
+
     printk("> [INIT] CPU #%u has entered kernel with VM!\n",
         (unsigned int)get_current_cpu_id());
     // TODO: [p4-task1 cont.] remove the brake and continue to start user processes.
@@ -314,12 +336,24 @@ int main(void)
     return 0;
 }
 int secondary_main(void){
+    secondary_online=1;
+    while(atomic_swap(0,(ptr_t)&tlb_done) == 0);
+    local_flush_tlb_all();
+    secondary_tlb_done=1;
+
+    
     pid0_pcb1.status=TASK_RUNNING;
     current_running=&pid0_pcb1;
     setup_exception();
     uint64_t settime=get_ticks()+TIMER_INTERVAL;
     bios_set_timer(settime);
     enable_interrupt();
+
+    printk("> [INIT] CPU #%u has entered kernel with VM!\n",
+        (unsigned int)get_current_cpu_id());
+    // TODO: [p4-task1 cont.] remove the brake and continue to start user processes.
+    kernel_brake();
+
 
     while (1)
     {

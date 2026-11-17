@@ -6,8 +6,8 @@
 #include <asm.h>
 #include <csr.h>
 
-#define KERNEL_STACK0		0x50500000
-#define KERNEL_STACK1		0x504FF000
+#define KERNEL_STACK0		0xffffffc050500000
+#define KERNEL_STACK1		0xffffffc0504ff000
 
 .section ".entry_function","ax"
 ENTRY(_start)

@@ -53,8 +53,7 @@ static void write_padding(FILE *img, int *phyaddr, int new_phyaddr);
 //                            short tasknum, FILE *img);
 
 //[p1-task5]                           
-static void write_app_info(task_info_t *taskinfo,
-                           short tasknum, FILE *img);
+static void write_app_info(task_info_t *taskinfo,short tasknum, unsigned short kernel_sectors, FILE *img);
 static void write_kernel_info(int nbytes_kernel, FILE *img);
 
 int main(int argc, char **argv)
@@ -170,35 +169,6 @@ static void create_image(int nfiles, char *files[])
             }
         }
 
-        /* write padding bytes */
-        /**
-         * TODO:
-         * 1. [p1-task3] do padding so that the kernel and every app program
-         *  occupies the same number of sectors
-         * 2. [p1-task4] only padding bootblock is allowed!
-         */
-
-         //[p1-task3]
-        // if (strcmp(*files, "bootblock") == 0) {
-        //     write_padding(img, &phyaddr, SECTOR_SIZE);
-        // }
-        // else if(strcmp(*files, "main") == 0){
-        //     write_padding(img, &phyaddr, SECTOR_SIZE*(1+15));
-        // }else{
-        //     int target_sectors=16+(taskidx+1)*15;
-        //     write_padding(img, &phyaddr, SECTOR_SIZE*target_sectors);
-        // }
-
-        //[p1-task4]
-        // if (strcmp(*files, "bootblock") == 0) {
-        //     write_padding(kernel_img, &phyaddr, SECTOR_SIZE);
-        // }
-        // uint64_t phtaddr_after=phyaddr;
-        // if(fidx>=2){
-        //         taskinfo[taskidx].app_location=phtaddr_before;
-        //         taskinfo[taskidx].app_size=phtaddr_after-phtaddr_before;
-        //         strcpy(taskinfo[taskidx].name,*files);
-        //     }
 
         //[p1-task5]
         if (strcmp(*files, "bootblock") == 0) {
@@ -214,13 +184,12 @@ static void create_image(int nfiles, char *files[])
         fclose(fp);
         files++;
     }
-    //[p1-task1~4]
-    //write_img_info(nbytes_kernel, taskinfo, tasknum, img);
-    //fclose(img);
-
+    
     //[p1-task5]
     write_kernel_info(nbytes_kernel, kernel_img);
-    write_app_info(taskinfo, tasknum,app_img);
+    fseek(kernel_img,0,SEEK_END);
+    unsigned short kernel_sectors=NBYTES2SEC(ftell(kernel_img));
+    write_app_info(taskinfo, tasknum, kernel_sectors, app_img);
     fclose(kernel_img);
     fclose(app_img);
 }
@@ -296,42 +265,6 @@ static void write_padding(FILE *img, int *phyaddr, int new_phyaddr)
     }
 }
 
-// static void write_img_info(int nbytes_kernel, task_info_t *taskinfo,
-//                            short tasknum, FILE * img)
-// {
-//     // TODO: [p1-task3] & [p1-task4] write image info to some certain places
-//     // NOTE: os size, infomation about app-info sector(s) ...
-
-//     //[p1-task3]
-//     // int sector_count=NBYTES2SEC(nbytes_kernel);
-//     // fseek(img,OS_SIZE_LOC,SEEK_SET);
-//     // fwrite(&sector_count,sizeof(short),1,img);
-//     // fseek(img,OS_SIZE_LOC-2,SEEK_SET);
-//     // fwrite(&tasknum,sizeof(short),1,img);
-
-//     //[p1-task4]
-//     fseek(img,0,SEEK_END);
-//     long current_offset=ftell(img);
-
-//     long padding =(SECTOR_SIZE-current_offset%SECTOR_SIZE)%SECTOR_SIZE;
-//     for (long i=0;i<padding;++i) {
-//         fputc(0,img);
-//     }
-
-//     long taskinfo_offset=ftell(img);
-//     unsigned short taskinfo_sector=taskinfo_offset/SECTOR_SIZE;
-//     fwrite(taskinfo,sizeof(task_info_t),tasknum,img);
-//     fseek(img,OS_SIZE_LOC-4,SEEK_SET);
-//     fwrite(&taskinfo_sector,sizeof(unsigned short),1,img);
-
-//     unsigned short kernel_size=(unsigned short)nbytes_kernel;
-//     fseek(img,OS_SIZE_LOC,SEEK_SET);
-//     fwrite(&kernel_size,sizeof(unsigned short),1,img);
-
-//     fseek(img,OS_SIZE_LOC-2,SEEK_SET);
-//     fwrite(&tasknum,sizeof(short),1,img);
-
-// }
 
 static void write_kernel_info(int nbytes_kernel, FILE *img)
 {
@@ -345,8 +278,7 @@ static void write_kernel_info(int nbytes_kernel, FILE *img)
 
 }
 
-static void write_app_info(task_info_t *taskinfo,
-                           short tasknum, FILE *img)
+static void write_app_info(task_info_t *taskinfo,short tasknum, unsigned short kernel_sectors, FILE *img)
 {
     fseek(img,0,SEEK_END);
     long current_offset=ftell(img);
@@ -360,10 +292,14 @@ static void write_app_info(task_info_t *taskinfo,
     long taskinfo_offset=ftell(img);
     unsigned short taskinfo_sector=taskinfo_offset/SECTOR_SIZE;
     fwrite(taskinfo,sizeof(task_info_t),tasknum,img);
+    long app_image_size=ftell(img);
+    unsigned short total_image_sectors=kernel_sectors+NBYTES2SEC(app_image_size);
     fseek(img,0,SEEK_SET);
     fwrite(&taskinfo_sector,sizeof(unsigned short),1,img);
     fseek(img,2,SEEK_SET);
     fwrite(&tasknum,sizeof(short),1,img);
+    fseek(img,4,SEEK_SET);
+    fwrite(&total_image_sectors,sizeof(unsigned short),1,img);
 }
 
 /* print an error message and exit */

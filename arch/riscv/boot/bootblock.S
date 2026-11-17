@@ -3,7 +3,7 @@
 // os size location (os_size could be sectors [p1-task3] or bytes [p1-task4])
 .equ os_size_loc, 0x502001fc
 // kernel address (move kernel to here, and jmp here to start kernel)
-.equ kernel, 0x50201000
+.equ kernel, 0x50202000
 // BIOS function entry (jump here to use BIOS APIs)
 .equ bios_func_entry, 0x50150000
 // app address
@@ -31,17 +31,36 @@ main:
 
 	li a0, kernel
 
-	li t1, os_size_loc
-	lhu a1, 0(t1)
-	addi a1,a1,511
-	li t2,512
-	divu a1,a1,t2	 
+	li t0, os_size_loc
+    lhu s0, 0(t0)
+    addi s0, s0, 511
+    srli s0, s0, 9
+	li s1, kernel
+	li s2, 1
+	li s3, bios_func_entry
 
-	li a2,1
+read_kernel:
+	li t1, 64
+	bgeu t1, s0, read_kernel_chunk
+	mv t2, t1
+	j read_kernel_call
 
-	li a7,BIOS_SDREAD
+read_kernel_chunk:
+        mv t2, s0
 
-	jalr ra,0(t0)
+read_kernel_call:
+	mv a0, s1
+	mv s4, t2
+	mv a1, s4
+	mv a2, s2
+	li a7, BIOS_SDREAD
+	jalr ra, 0(s3)
+	sub s0, s0, s4
+	slli t3, s4, 9
+	add s1, s1, t3
+	add s2, s2, s4
+	bnez s0, read_kernel
+
 
 	// TODO: [p1-task2] jump to kernel to start UCAS-OS
 	li t0,kernel
@@ -60,7 +79,7 @@ secondary:
 	li   t0, SIP_SSIP
     csrc CSR_SIP, t0
 
-	li t0,0x50201000
+	li t0,kernel
 	csrw CSR_STVEC,t0
 
 	li   t0, SIE_SSIE
