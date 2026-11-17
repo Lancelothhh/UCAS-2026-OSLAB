@@ -33,11 +33,14 @@
 #define MAP_USER 2
 #define MEM_SIZE 32
 #define PAGE_SIZE 4096 // 4K
+#define KERNEL_MEM_TOP 0xffffffc060000000
 #define INIT_KERNEL_STACK 0xffffffc052000000
 #define INIT_KERNEL_CPU2_STACK (INIT_KERNEL_STACK+18*PAGE_SIZE)
 #define INIT_KERNEL_CPU3_STACK (INIT_KERNEL_STACK+19*PAGE_SIZE)
 #define INIT_USER_STACK USER_STACK_ADDR
 #define FREEMEM_KERNEL (INIT_KERNEL_STACK+20*PAGE_SIZE)
+
+#define FREE_PAGE_NUM (KERNEL_MEM_TOP-FREEMEM_KERNEL)/PAGE_SIZE
 
 /* Rounding; only works for n = power of two */
 #define ROUND(a, n)     (((((uint64_t)(a))+(n)-1)) & ~((n)-1))
