@@ -26,6 +26,7 @@
 typedef struct {
     uint64_t app_location;
     uint64_t app_size;
+    uint64_t p_memsz;
     char name[32];
 } task_info_t;
 
@@ -138,6 +139,8 @@ static void create_image(int nfiles, char *files[])
         //[p1-task5]
         uint64_t phtaddr_before=(not_first_app)?app_phyaddr:SECTOR_SIZE;
 
+        uint64_t p_memsz=0;
+
         /* for each program header */
         for (int ph = 0; ph < ehdr.e_phnum; ph++) {
 
@@ -145,6 +148,8 @@ static void create_image(int nfiles, char *files[])
             read_phdr(&phdr, fp, ph, ehdr);
 
             if (phdr.p_type != PT_LOAD) continue;
+
+            p_memsz=get_memsz(phdr);
 
             /* write segment to the image */
             //[p1-task1~4]
@@ -178,6 +183,7 @@ static void create_image(int nfiles, char *files[])
         if(fidx>=2){
                 taskinfo[taskidx].app_location=phtaddr_before;
                 taskinfo[taskidx].app_size=phtaddr_after-phtaddr_before;
+                taskinfo[taskidx].p_memsz=p_memsz;
                 strcpy(taskinfo[taskidx].name,*files);
             }
 

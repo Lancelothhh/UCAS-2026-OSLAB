@@ -15,6 +15,7 @@
 typedef struct {
     uint64_t app_location;
     uint64_t app_size;
+    uint64_t p_memsz;
     char name[32];
 } task_info_t;
 

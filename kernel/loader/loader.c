@@ -7,7 +7,7 @@
 //[p1-task5]
 static uint8_t sector_buf[SECTOR_SIZE];
 
-uint64_t load_task_img(char *taskname,unsigned short tasknum){
+uint64_t load_task_img(char *taskname,unsigned short tasknum,uintptr_t *p_memsz){
     unsigned short app_image_start_sector=*(unsigned short *)0x502001fa;
     if(tasknum>TASK_MAXNUM)
     return 0;

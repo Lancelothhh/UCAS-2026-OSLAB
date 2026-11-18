@@ -309,14 +309,6 @@ int main(void)
     tlb_done=1;
     while(atomic_swap(0,(ptr_t)&secondary_tlb_done) == 0);
     
-
-    printk("> [INIT] CPU #%u has entered kernel with VM!\n",
-        (unsigned int)get_current_cpu_id());
-    // TODO: [p4-task1 cont.] remove the brake and continue to start user processes.
-    kernel_brake();
-
-    // TODO: [p2-task4] Setup timer interrupt and enable all interrupt globally
-    // NOTE: The function of sstatus.sie is different from sie's
     uint64_t settime=get_ticks()+TIMER_INTERVAL;
     bios_set_timer(settime);
     enable_interrupt();
@@ -348,11 +340,6 @@ int secondary_main(void){
     uint64_t settime=get_ticks()+TIMER_INTERVAL;
     bios_set_timer(settime);
     enable_interrupt();
-
-    printk("> [INIT] CPU #%u has entered kernel with VM!\n",
-        (unsigned int)get_current_cpu_id());
-    // TODO: [p4-task1 cont.] remove the brake and continue to start user processes.
-    kernel_brake();
 
 
     while (1)

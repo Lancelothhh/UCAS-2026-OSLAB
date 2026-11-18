@@ -3,6 +3,7 @@
 // NOTE: A/C-core
 uint8_t free_page_sign[FREE_PAGE_NUM]; // 0: free, 1: used
 
+//return va
 ptr_t allocPage(int numPage)
 {
     // align PAGE_SIZE
@@ -43,6 +44,7 @@ ptr_t allocLargePage(int numPage)
 }
 #endif
 
+//use va
 void freePage(ptr_t baseAddr)
 {
     // TODO [P4-task1] (design you 'freePage' here if you need):
@@ -66,54 +68,79 @@ void *kmalloc(size_t size)
 
 
 /* this is used for mapping kernel virtual address into user page table */
+//use va
 void share_pgtable(uintptr_t dest_pgdir, uintptr_t src_pgdir)
 {
     // TODO [P4-task1] share_pgtable:
+    PTE *src=(PTE *)src_pgdir;
+    PTE *dest=(PTE *)dest_pgdir;
+    for(int i=NUM_PTE_ENTRY/2;i<NUM_PTE_ENTRY;i++){
+        dest[i]=src[i];
+    }
+
 }
 
 /* allocate physical page for `va`, mapping it into `pgdir`,
    return the kernel virtual address for the page
    */
+  //use va,return va
 uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir)
 {
     // TODO [P4-task1] alloc_page_helper:
-    PTE* entry2=(PTE *)pgdir;
-    uint64_t vpn2=(va >> (NORMAL_PAGE_SHIFT + PPN_BITS*2)) & (NUM_PTE_ENTRY - 1);
+    PTE *entry2=(PTE *)pgdir;
+    uint64_t vpn2=(va>>(NORMAL_PAGE_SHIFT+PPN_BITS*2))&(NUM_PTE_ENTRY-1);
+    uint64_t vpn1=(va>>(NORMAL_PAGE_SHIFT+PPN_BITS))&(NUM_PTE_ENTRY-1);
+    uint64_t vpn0=(va>>NORMAL_PAGE_SHIFT)&(NUM_PTE_ENTRY-1);
+    uintptr_t new_entry1=0;
+    uintptr_t new_entry0=0;
+
     if(entry2[vpn2]==0){
-        uint64_t padr=allocPage(1);
-        if(padr==0){
+        new_entry1=allocPage(1);
+        if(new_entry1==0){
             return 0;
         }
-        set_pfn(&entry2[vpn2],kva2pa(padr)>>NORMAL_PAGE_SHIFT);
+        clear_pgdir(new_entry1);
+        set_pfn(&entry2[vpn2],kva2pa(new_entry1)>>NORMAL_PAGE_SHIFT);
         set_attribute(&entry2[vpn2],_PAGE_PRESENT);
-        clear_pgdir(padr);
     }
 
-    PTE* entry1=(PTE *)pa2kva(get_pa(entry2[vpn2]));
-    uint64_t vpn1=(va >> (NORMAL_PAGE_SHIFT + PPN_BITS)) & (NUM_PTE_ENTRY - 1);
+    PTE *entry1=(PTE *)pa2kva(get_pa(entry2[vpn2]));
+
     if(entry1[vpn1]==0){
-        uint64_t padr=allocPage(1);
-        if(padr==0){
+        new_entry0=allocPage(1);
+        if(new_entry0==0){
+            if(new_entry1!=0){
+                entry2[vpn2]=0;
+                freePage(new_entry1);
+            }
             return 0;
         }
-        set_pfn(&entry1[vpn1],kva2pa(padr)>>NORMAL_PAGE_SHIFT);
+        clear_pgdir(new_entry0);
+        set_pfn(&entry1[vpn1],kva2pa(new_entry0)>>NORMAL_PAGE_SHIFT);
         set_attribute(&entry1[vpn1],_PAGE_PRESENT);
-        clear_pgdir(padr);
     }
 
-    PTE* entry0=(PTE *)pa2kva(get_pa(entry1[vpn1]));
-    uint64_t vpn0=(va >> NORMAL_PAGE_SHIFT) & (NUM_PTE_ENTRY - 1);
+    PTE *entry0=(PTE *)pa2kva(get_pa(entry1[vpn1]));
+
     if(entry0[vpn0]==0){
-        uint64_t padr=allocPage(1);
-        if(padr==0){
+        uintptr_t page=allocPage(1);
+        if(page==0){
+            if(new_entry0!=0){
+                entry1[vpn1]=0;
+                freePage(new_entry0);
+            }
+            if(new_entry1!=0){
+                entry2[vpn2]=0;
+                freePage(new_entry1);
+            }
             return 0;
         }
-        set_pfn(&entry0[vpn0],kva2pa(padr)>>NORMAL_PAGE_SHIFT);
+        clear_pgdir(page);
+        set_pfn(&entry0[vpn0],kva2pa(page)>>NORMAL_PAGE_SHIFT);
         set_attribute(&entry0[vpn0],_PAGE_PRESENT|_PAGE_READ|_PAGE_WRITE|_PAGE_EXEC|_PAGE_USER|_PAGE_ACCESSED|_PAGE_DIRTY);
-        clear_pgdir(padr);
     }
-    uint64_t pa=get_pa(entry0[vpn0]);
-    return pa2kva(pa);
+
+    return pa2kva(get_pa(entry0[vpn0]));
 
 }
 

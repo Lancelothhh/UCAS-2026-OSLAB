@@ -11,7 +11,7 @@
 // uint64_t load_task_img(char *taskname);
 // extern task_info_t tasks[TASK_MAXNUM];
 
-uint64_t load_task_img(char *taskname,unsigned short tasknum);
+uint64_t load_task_img(char *taskname,unsigned short tasknum,uintptr_t *p_memsz);
 extern task_info_t tasks[TASK_MAXNUM];
 
 #endif
