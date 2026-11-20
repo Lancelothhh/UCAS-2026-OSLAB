@@ -144,6 +144,42 @@ uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir)
 
 }
 
+uintptr_t create_user_pgtable(uintptr_t pgdir_kernel){
+    
+    uintptr_t pgdir=allocPage(1);
+    if(pgdir==0){
+        return 0;
+    }
+    clear_pgdir(pgdir);
+    share_pgtable(pgdir,(uintptr_t)pgdir_kernel);
+    return pgdir;
+}
+
+void delete_user_pgtable(uintptr_t pgdir){
+    if(pgdir==0){
+        return 0;
+    }
+    PTE *entry2=(PTE *)pgdir;
+    for(int i=0;i<NUM_PTE_ENTRY/2;i++){
+        if(entry2[i]!=0){
+            PTE *entry1=(PTE *)pa2kva(get_pa(entry2[i]));
+            for(int j=0;j<NUM_PTE_ENTRY;j++){
+                if(entry1[j]!=0){
+                    PTE *entry0=(PTE *)pa2kva(get_pa(entry1[j]));
+                    for(int k=0;k<NUM_PTE_ENTRY;k++){
+                        if(entry0[k]!=0){
+                            freePage(pa2kva(get_pa(entry0[k])));
+                        }
+                    }
+                    freePage(pa2kva(get_pa(entry1[j])));
+                }
+            }
+            freePage(pa2kva(get_pa(entry2[i])));
+        }
+    }
+    freePage(pgdir);
+}
+
 uintptr_t shm_page_get(int key)
 {
     // TODO [P4-task4] shm_page_get:

@@ -142,42 +142,10 @@ static void init_pcb(void)
         pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
     }
     
-    //find shell
-    // int shell_idx=-1;
-    // for(i=0;i<mytasknum;i++){
-    //     if(strcmp(tasks[i].name,shellname)==0){
-            
-    //         shell_idx=i;
-    //         break;
-    //     }else{
-    //         continue;
-    //     }
-    // }
-    //     if(shell_idx>=NUM_MAX_TASK || shell_idx<0){
-    //         printk("Too many or no tasks found!\n");
-    //         return;
-    //     }
-    //     uint64_t app_loc=load_task_img(tasks[shell_idx].name,mytasknum);
-    //     if(app_loc==0){
-    //         printk("Load task %s failed!\n",tasks[shell_idx].name);
-    //         return;
-    //     }
-    //     init_pcb_stack(
-    //         INIT_KERNEL_STACK + 2 * PAGE_SIZE,
-    //         INIT_USER_STACK + PAGE_SIZE,
-    //         app_loc,
-    //         &pcb[0],0,0);
-    //     pcb[0].pid=1;
-    //     pcb[0].cpus_allowed=3; 
-    //     pcb[0].status=TASK_READY;
-    //     list_add_tail(&pcb[0].list,&ready_queue);
-    
-    
-    process_id++;
     pid0_pcb0.status=TASK_RUNNING;
     current_running=&pid0_pcb0;
+    do_exec("shell",0,0);
     
-
 }
 
 
@@ -266,16 +234,17 @@ int main(void)
     // Init task information (〃'▽'〃)`
     init_task_info(tasknum, taskinfo_sector);
 
+    // Init lock mechanism o(´^｀)o
+    init_locks();
+    printk("> [INIT] Lock mechanism initialization succeeded.\n");
+
+
     // Init Process Control Blocks |•'-'•) ✧
     init_pcb();
     printk("> [INIT] PCB initialization succeeded.\n");
 
     // Read CPU frequency (｡•ᴗ-)_
     time_base = bios_read_fdt(TIMEBASE);
-
-    // Init lock mechanism o(´^｀)o
-    init_locks();
-    printk("> [INIT] Lock mechanism initialization succeeded.\n");
 
     // Init interrupt (^_^)
     init_exception();

@@ -17,14 +17,16 @@ const ptr_t pid0_stack0 = INIT_KERNEL_STACK + PAGE_SIZE;
 pcb_t pid0_pcb0 = {
     .pid = 0,
     .kernel_sp = (ptr_t)pid0_stack0,
-    .user_sp = (ptr_t)pid0_stack0
+    .user_sp = (ptr_t)pid0_stack0,
+    .cpus_allowed=3
 };
 
 const ptr_t pid0_stack1 = INIT_KERNEL_CPU2_STACK;
 pcb_t pid0_pcb1 = {
     .pid = 0,
     .kernel_sp = (ptr_t)pid0_stack1,
-    .user_sp = (ptr_t)pid0_stack1
+    .user_sp = (ptr_t)pid0_stack1,
+    .cpus_allowed=3
 };
 
 LIST_HEAD(ready_queue);
