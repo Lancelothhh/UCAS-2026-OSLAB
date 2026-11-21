@@ -31,6 +31,7 @@
 
 #include <type.h>
 #include <os/list.h>
+#include <pgtable.h>
 #include <os/lock.h>
 
 #define NUM_MAX_TASK 16
@@ -111,6 +112,10 @@ typedef struct pcb
     //1:cpu0, 2:cpu1 0:no cpu
 
     uint8_t kill_pending;
+
+    uint64_t app_location;
+    uint64_t app_size;
+    uint64_t p_memsz;
 
 } pcb_t;
 

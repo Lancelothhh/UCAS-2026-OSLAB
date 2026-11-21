@@ -5,7 +5,7 @@
 #include <os/task.h>
 #include <os/mm.h>
 
-uint64_t load_task_img(char *taskname,unsigned short tasknum,uintptr_t *p_memsz);
+int load_task_page(uint64_t app_location,uint64_t app_size,uintptr_t p_memsz,uint64_t page_va,uint64_t page_kva);
 extern task_info_t tasks[TASK_MAXNUM];
 
 #endif

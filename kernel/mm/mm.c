@@ -1,4 +1,5 @@
 #include <os/mm.h>
+#include <csr.h>
 
 // NOTE: A/C-core
 uint8_t free_page_sign[FREE_PAGE_NUM]; // 0: free, 1: used
@@ -157,7 +158,7 @@ uintptr_t create_user_pgtable(uintptr_t pgdir_kernel){
 
 void delete_user_pgtable(uintptr_t pgdir){
     if(pgdir==0){
-        return 0;
+        return;
     }
     PTE *entry2=(PTE *)pgdir;
     for(int i=0;i<NUM_PTE_ENTRY/2;i++){
@@ -179,6 +180,44 @@ void delete_user_pgtable(uintptr_t pgdir){
     }
     freePage(pgdir);
 }
+
+int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len){
+    uint64_t old_sstatus;
+    uint64_t sum_mask=SR_SUM;
+    uint8_t *dst=(uint8_t *)kernel_dst;
+    const uint8_t *src=(const uint8_t *)user_src;
+
+    asm volatile("csrrs %0, sstatus, %1"
+                 :"=r"(old_sstatus)
+                 :"r"(sum_mask)
+                 :"memory");
+
+    for(uint32_t i=0;i<len;i++){
+        dst[i]=src[i];
+    }
+
+    if((old_sstatus&SR_SUM)==0){
+        asm volatile("csrc sstatus, %0"
+                     :
+                     :"r"(sum_mask)
+                     :"memory");
+    }
+
+    return 0;
+}
+
+int copy_user_string(char *dst,const char *src,uint32_t maxlen){
+    for(uint32_t i=0;i<maxlen;i++){
+        copy_from_user(&dst[i],src+i,1);
+        if(dst[i]=='\0'){
+            return 0;
+        }
+    }
+    return -1;
+}
+
+
+
 
 uintptr_t shm_page_get(int key)
 {

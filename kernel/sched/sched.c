@@ -18,7 +18,8 @@ pcb_t pid0_pcb0 = {
     .pid = 0,
     .kernel_sp = (ptr_t)pid0_stack0,
     .user_sp = (ptr_t)pid0_stack0,
-    .cpus_allowed=3
+    .cpus_allowed=3,
+    .pgdir=PGDIR_VA
 };
 
 const ptr_t pid0_stack1 = INIT_KERNEL_CPU2_STACK;
@@ -26,7 +27,8 @@ pcb_t pid0_pcb1 = {
     .pid = 0,
     .kernel_sp = (ptr_t)pid0_stack1,
     .user_sp = (ptr_t)pid0_stack1,
-    .cpus_allowed=3
+    .cpus_allowed=3,
+    .pgdir=PGDIR_VA
 };
 
 LIST_HEAD(ready_queue);
@@ -37,7 +39,7 @@ pid_t process_id = 1;
 
 pcb_t *list_node_to_pcb(list_node_t *node)
 {
-    return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t));
+    return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t)- sizeof(uintptr_t));
 }
 
 /* Caller holds kernel_lock; a context switch releases it in switch_to. */
@@ -61,11 +63,21 @@ void do_scheduler_locked(void)
             if(id==0){
                 pid0_pcb0.status=TASK_RUNNING;
                 current_running=&pid0_pcb0;
+                set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb0.pgdir)>>NORMAL_PAGE_SHIFT);
+                local_flush_tlb_all();
+                if(prev->pid!=0 && prev->status==TASK_EXITED){
+                        delete_user_pgtable(prev->pgdir);
+                }
                 switch_to(prev,&pid0_pcb0);
                 return;
             }else if(id==1){
                 pid0_pcb1.status=TASK_RUNNING;
                 current_running=&pid0_pcb1;
+                set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb1.pgdir)>>NORMAL_PAGE_SHIFT);
+                local_flush_tlb_all();
+                if(prev->pid!=0 && prev->status==TASK_EXITED){
+                        delete_user_pgtable(prev->pgdir);
+                }
                 switch_to(prev,&pid0_pcb1);
                 return;
             }
@@ -83,11 +95,21 @@ void do_scheduler_locked(void)
                 if(id==0){
                     pid0_pcb0.status=TASK_RUNNING;
                     current_running=&pid0_pcb0;
+                    set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb0.pgdir)>>NORMAL_PAGE_SHIFT);
+                    local_flush_tlb_all();
+                    if(prev->pid!=0 && prev->status==TASK_EXITED){
+                        delete_user_pgtable(prev->pgdir);
+                    }
                     switch_to(prev,&pid0_pcb0);
                     return;
                 }else if(id==1){
                     pid0_pcb1.status=TASK_RUNNING;
                     current_running=&pid0_pcb1;
+                    set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb1.pgdir)>>NORMAL_PAGE_SHIFT);
+                    local_flush_tlb_all();
+                    if(prev->pid!=0 && prev->status==TASK_EXITED){
+                        delete_user_pgtable(prev->pgdir);
+                    }
                     switch_to(prev,&pid0_pcb1);
                     return;
                 }
@@ -104,6 +126,11 @@ void do_scheduler_locked(void)
     next->status = TASK_RUNNING;
     next->cpu_current=id+1;
     current_running=next;
+    set_satp(SATP_MODE_SV39,0,kva2pa(next->pgdir)>>NORMAL_PAGE_SHIFT);
+    local_flush_tlb_all();
+    if(prev->pid!=0 && prev->status==TASK_EXITED){
+        delete_user_pgtable(prev->pgdir);
+    }
     switch_to(prev, next);
 }
 
@@ -167,10 +194,32 @@ void do_unblock_blocked(list_node_t *pcb_node){
 
 
 pid_t do_exec(char *name, int argc, char *argv[]){
+
+    char kernel_name[32];
+    if(copy_user_string(kernel_name,name,sizeof(kernel_name))<0){
+        return 0;
+    }
+
+    char *user_argv[argc+1];
+    char arg_storage[argc+1][32];
+    char *kernel_argv[argc+1];
+
+    if(argc>0){
+        copy_from_user(user_argv,argv,argc*sizeof(char *));
+    }
+
+    for(int j=0;j<argc;j++){
+        if(copy_user_string(arg_storage[j],user_argv[j],sizeof(arg_storage[j]))<0){
+            return 0;
+        }
+        kernel_argv[j]=arg_storage[j];
+    }
+    kernel_argv[argc]=NULL;
+
     lock_kernel();
     int i;
     for(i=0;i<TASK_MAXNUM;i++){
-        if(strcmp(tasks[i].name,name)==0){
+        if(strcmp(tasks[i].name,kernel_name)==0){
             break;
         }
     }
@@ -178,15 +227,13 @@ pid_t do_exec(char *name, int argc, char *argv[]){
         unlock_kernel();
         return 0;
     }
+
+    uint64_t my_app_location=tasks[i].app_location;
+    uint64_t my_app_size=tasks[i].app_size;
+    uintptr_t my_p_memsz=tasks[i].p_memsz;
     
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].status==TASK_EXITED){
-            uint64_t app_loc=load_task_img(name,TASK_MAXNUM);
-            if(app_loc==0){
-                unlock_kernel();
-                return 0;
-            }
-
             pcb[i].list.next=pcb[i].list.prev=&pcb[i].list;
             pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
             pcb[i].cursor_x=0;
@@ -199,23 +246,38 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             pcb[i].cpus_allowed=current_running->cpus_allowed;
             pcb[i].cpu_current=0;
             pcb[i].kill_pending=0;
+            pcb[i].app_location=my_app_location;
+            pcb[i].app_size=my_app_size;
+            pcb[i].p_memsz=my_p_memsz;
+            pcb[i].kernel_stack_base=INIT_KERNEL_STACK + (i+2) * PAGE_SIZE;
             for(int j=0;j<MBOX_NUM;j++){
                 pcb[i].mbox_open_count[j]=0;
             }
+            
+            pcb[i].pgdir=create_user_pgtable((uintptr_t)pa2kva(PGDIR_PA));
+            if(pcb[i].pgdir==0){
+                unlock_kernel();
+                return 0;
+            }
             uint64_t total_char_size=0;
 
-            char **myargv=(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*));
-            for(int j=0;j<argc;j++){
-                total_char_size+=strlen(argv[j])+1;
+            uintptr_t my_stack=alloc_page_helper(INIT_USER_STACK,pcb[i].pgdir)+PAGE_SIZE;
+            if(my_stack==PAGE_SIZE){
+                unlock_kernel();
+                return 0;
             }
 
-            uint64_t user_stack=INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            char **myargv=(char **)(my_stack-(argc+1)*sizeof(char*));
             for(int j=0;j<argc;j++){
-                memcpy((uint8_t *)(uintptr_t)(INIT_USER_STACK + (i+1) * PAGE_SIZE 
-                - total_char_size -(argc+1)*sizeof(char*)),
-                (uint8_t *)(uintptr_t)argv[j], strlen(argv[j])+1);
-                myargv[j]=(char *)(INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
-                total_char_size-=strlen(argv[j])+1;
+                total_char_size+=strlen(kernel_argv[j])+1;
+            }
+
+            uint64_t user_stack=INIT_USER_STACK+PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            for(int j=0;j<argc;j++){
+                memcpy((uint8_t *)(uintptr_t)(my_stack - total_char_size -(argc+1)*sizeof(char*)),
+                (uint8_t *)(uintptr_t)kernel_argv[j], strlen(kernel_argv[j])+1);
+                myargv[j]=(char *)(INIT_USER_STACK+PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
+                total_char_size-=strlen(kernel_argv[j])+1;
             }
             myargv[argc]=NULL;
 
@@ -224,8 +286,8 @@ pid_t do_exec(char *name, int argc, char *argv[]){
             init_pcb_stack(
                 INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
                 user_stack,
-                app_loc,
-                &pcb[i],argc,(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*)));
+                0x10000,
+                &pcb[i],argc,(char **)(INIT_USER_STACK+PAGE_SIZE-(argc+1)*sizeof(char*)));
             
             pcb[i].pid=process_id++;
             pcb[i].status=TASK_READY;
@@ -376,6 +438,7 @@ int do_kill(pid_t pid)
         list_add_tail(&waiter->list, &ready_queue);
         node=next;
     }
+    delete_user_pgtable(target->pgdir);
     unlock_kernel();
     return 1;
 }
@@ -401,10 +464,32 @@ int do_waitpid(pid_t pid){
 }
 
 int do_taskset(char *name, int argc, char **argv, uint16_t mask){
+
+    char kernel_name[32];
+    if(copy_user_string(kernel_name,name,sizeof(kernel_name))<0){
+        return 0;
+    }
+
+    char *user_argv[argc+1];
+    char arg_storage[argc+1][32];
+    char *kernel_argv[argc+1];
+
+    if(argc>0){
+        copy_from_user(user_argv,argv,argc*sizeof(char *));
+    }
+
+    for(int j=0;j<argc;j++){
+        if(copy_user_string(arg_storage[j],user_argv[j],sizeof(arg_storage[j]))<0){
+            return 0;
+        }
+        kernel_argv[j]=arg_storage[j];
+    }
+    kernel_argv[argc]=NULL;
+
     lock_kernel();
     int i;
     for(i=0;i<TASK_MAXNUM;i++){
-        if(strcmp(tasks[i].name,name)==0){
+        if(strcmp(tasks[i].name,kernel_name)==0){
             break;
         }
     }
@@ -414,14 +499,12 @@ int do_taskset(char *name, int argc, char **argv, uint16_t mask){
         return 0;
     }
     
+    uint64_t my_app_location=tasks[i].app_location;
+    uint64_t my_app_size=tasks[i].app_size;
+    uintptr_t my_p_memsz=tasks[i].p_memsz;
+
     for(int i=0;i<NUM_MAX_TASK;i++){
         if(pcb[i].status==TASK_EXITED){
-            uint64_t app_loc=load_task_img(name,TASK_MAXNUM);
-            if(app_loc==0){
-                unlock_kernel();
-                return 0;
-            }
-
             pcb[i].list.next=pcb[i].list.prev=&pcb[i].list;
             pcb[i].wait_list.next=pcb[i].wait_list.prev=&pcb[i].wait_list;
             pcb[i].cursor_x=0;
@@ -433,23 +516,38 @@ int do_taskset(char *name, int argc, char **argv, uint16_t mask){
             pcb[i].barrier_mask=0;
             pcb[i].cpus_allowed=mask;
             pcb[i].cpu_current=0;
+            pcb[i].app_location=my_app_location;
+            pcb[i].app_size=my_app_size;
+            pcb[i].p_memsz=my_p_memsz;
+            pcb[i].kernel_stack_base=INIT_KERNEL_STACK + (i+2) * PAGE_SIZE;
             for(int j=0;j<MBOX_NUM;j++){
                 pcb[i].mbox_open_count[j]=0;
             }
+
+            pcb[i].pgdir=create_user_pgtable((uintptr_t)pa2kva(PGDIR_PA));
+            if(pcb[i].pgdir==0){
+                unlock_kernel();
+                return 0;
+            }
             uint64_t total_char_size=0;
 
-            char **myargv=(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*));
-            for(int j=0;j<argc;j++){
-                total_char_size+=strlen(argv[j])+1;
+            uintptr_t my_stack=alloc_page_helper(INIT_USER_STACK,pcb[i].pgdir)+PAGE_SIZE;
+            if(my_stack==PAGE_SIZE){
+                unlock_kernel();
+                return 0;
             }
 
-            uint64_t user_stack=INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            char **myargv=(char **)(my_stack-(argc+1)*sizeof(char*));
             for(int j=0;j<argc;j++){
-                memcpy((uint8_t *)(uintptr_t)(INIT_USER_STACK + (i+1) * PAGE_SIZE 
-                - total_char_size -(argc+1)*sizeof(char*)),
-                (uint8_t *)(uintptr_t)argv[j], strlen(argv[j])+1);
-                myargv[j]=(char *)(INIT_USER_STACK + (i+1) * PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
-                total_char_size-=strlen(argv[j])+1;
+                total_char_size+=strlen(kernel_argv[j])+1;
+            }
+
+            uint64_t user_stack=INIT_USER_STACK+PAGE_SIZE - total_char_size -(argc+1)*sizeof(char*);
+            for(int j=0;j<argc;j++){
+                memcpy((uint8_t *)(uintptr_t)(my_stack - total_char_size -(argc+1)*sizeof(char*)),
+                (uint8_t *)(uintptr_t)kernel_argv[j], strlen(kernel_argv[j])+1);
+                myargv[j]=(char *)(INIT_USER_STACK+PAGE_SIZE - total_char_size - (argc+1)*sizeof(char*));
+                total_char_size-=strlen(kernel_argv[j])+1;
             }
             myargv[argc]=NULL;
 
@@ -458,8 +556,8 @@ int do_taskset(char *name, int argc, char **argv, uint16_t mask){
             init_pcb_stack(
                 INIT_KERNEL_STACK + (i+2) * PAGE_SIZE,
                 user_stack,
-                app_loc,
-                &pcb[i],argc,(char **)(INIT_USER_STACK + (i+1) * PAGE_SIZE-(argc+1)*sizeof(char*)));
+                0x10000,
+                &pcb[i],argc,(char **)(INIT_USER_STACK+PAGE_SIZE-(argc+1)*sizeof(char*)));
             
             pcb[i].pid=process_id++;
             pcb[i].status=TASK_READY;

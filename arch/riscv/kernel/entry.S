@@ -184,31 +184,34 @@ ENTRY(switch_to)
 ENDPROC(switch_to)
 
 ENTRY(ret_from_exception)
-  /* TODO: [p2-task3] restore context via provided macro and return to sepc */
-  /* HINT: remember to check your sp, does it point to the right address? */
+  ld t0, OFFSET_REG_SSTATUS(sp)
+  andi t0, t0, SR_SPP  //0:return U;1:return S
+  bnez t0, 1f
+  ld t0, PCB_KERNEL_STACK_BASE(tp)
+  csrw CSR_SSCRATCH, t0
+1:
   RESTORE_CONTEXT
   sret
 ENDPROC(ret_from_exception)
 
 ENTRY(exception_handler_entry)
-
-  /* TODO: [p2-task3] save context via the provided macro */
+  csrrw sp, CSR_SSCRATCH, sp
+  bnez sp, one // if sp!=0, then we are from user mode
+  csrrw sp, CSR_SSCRATCH, sp
+one:
   SAVE_CONTEXT
 
-  /* TODO: [p2-task3] load ret_from_exception into $ra so that we can return to
-   * ret_from_exception when interrupt_help complete.
-   */
-  la ra,ret_from_exception
-
-
-  /* TODO: [p2-task3] call interrupt_helper
-   * NOTE: don't forget to pass parameters for it.
-   */
+  ld t0, OFFSET_REG_SSTATUS(sp)
+  andi t0, t0, SR_SPP  //0:return U;1:return S
+  bnez t0, two
+  csrr t0, CSR_SSCRATCH 
+  sd t0, OFFSET_REG_SP(sp)
+  csrw CSR_SSCRATCH, zero  //scratch is a sign of S mode(when scratch=0, then we are from S mode;when scratch!=0, then we are from U mode)
+two:
+  la ra, ret_from_exception
   mv a0, sp
   csrr a1, CSR_STVAL
   csrr a2, CSR_SCAUSE
   la t0, interrupt_helper
   jr t0
-
-
 ENDPROC(exception_handler_entry)

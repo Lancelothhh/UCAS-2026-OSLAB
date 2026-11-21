@@ -4,6 +4,8 @@
 #include <os/sched.h>
 #include <os/string.h>
 #include <os/kernel.h>
+#include <os/loader.h>
+#include <os/mm.h>
 #include <os/smp.h>
 #include <printk.h>
 #include <assert.h>
@@ -65,6 +67,9 @@ void init_exception()
     /* NOTE: handle_int, handle_other, etc.*/
     irq_table[IRQC_S_TIMER]=handle_irq_timer;
     irq_table[IRQC_S_SOFT]=handle_software_interrupt;
+    exc_table[EXCC_INST_PAGE_FAULT]=handle_page_fault;
+    exc_table[EXCC_LOAD_PAGE_FAULT]=handle_page_fault;
+    exc_table[EXCC_STORE_PAGE_FAULT]=handle_page_fault;
     
 
     /* TODO: [p2-task3] set up the entrypoint of exceptions */
@@ -81,6 +86,25 @@ void handle_software_interrupt(regs_context_t *regs, uint64_t stval, uint64_t sc
         do_exit();
     }
     unlock_kernel();
+}
+
+void handle_page_fault(regs_context_t *regs, uint64_t stval, uint64_t scause){
+    uintptr_t page_va = ROUNDDOWN(stval,PAGE_SIZE);
+    if(page_va<0x10000||page_va>=0x4000000000){
+        do_exit();
+    }
+    uintptr_t new_page=alloc_page_helper(page_va,current_running->pgdir);
+    if(new_page==0){
+        do_exit();
+    }
+    if(page_va<0x10000+current_running->p_memsz){
+       if(!load_task_page(current_running->app_location,current_running->app_size,current_running->p_memsz,page_va,new_page)){
+            do_exit();
+        }
+    }
+    
+    local_flush_tlb_page(page_va);
+
 }
 
 void handle_other(regs_context_t *regs, uint64_t stval, uint64_t scause)

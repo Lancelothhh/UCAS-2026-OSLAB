@@ -234,14 +234,15 @@ int main(void)
     // Init task information (〃'▽'〃)`
     init_task_info(tasknum, taskinfo_sector);
 
-    // Init lock mechanism o(´^｀)o
     init_locks();
-    printk("> [INIT] Lock mechanism initialization succeeded.\n");
 
-
-    // Init Process Control Blocks |•'-'•) ✧
+     // Init Process Control Blocks |•'-'•) ✧
     init_pcb();
     printk("> [INIT] PCB initialization succeeded.\n");
+
+
+    // Init lock mechanism o(´^｀)o
+    printk("> [INIT] Lock mechanism initialization succeeded.\n");
 
     // Read CPU frequency (｡•ᴗ-)_
     time_base = bios_read_fdt(TIMEBASE);

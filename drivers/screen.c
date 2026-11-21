@@ -5,6 +5,7 @@
 #include <os/lock.h>
 #include <os/irq.h>
 #include <os/kernel.h>
+#include <os/mm.h>
 
 #define SCREEN_WIDTH    80
 #define SCREEN_HEIGHT   50
@@ -126,9 +127,18 @@ void screen_move_cursor(int x, int y)
 
 void screen_new_write(char *buff)
 {
+    char kernel_buff[256];
     int i = 0;
-    int l = strlen(buff);
+    int l;
 
+    if((uintptr_t)buff<0xffffffc000000000lu){
+        if(copy_user_string(kernel_buff,buff,sizeof(kernel_buff))<0){
+            return;
+        }
+        buff=kernel_buff;
+    }
+
+    l=strlen(buff);
     spin_lock_acquire(&screen_lock);
     for (i = 0; i < l; i++)
     {

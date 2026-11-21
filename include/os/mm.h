@@ -67,6 +67,8 @@ extern void share_pgtable(uintptr_t dest_pgdir, uintptr_t src_pgdir);
 extern uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir);
 extern uintptr_t create_user_pgtable(uintptr_t pgdir_kernel);
 extern void delete_user_pgtable(uintptr_t pgdir);
+int copy_user_string(char *dst,const char *src,uint32_t maxlen);
+int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len);
 
 // TODO [P4-task4]: shm_page_get/dt */
 uintptr_t shm_page_get(int key);
