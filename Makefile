@@ -205,7 +205,9 @@ $(ELF_CREATEIMAGE): $(SRC_CREATEIMAGE)
  #	[p1-task5-last2]
 image: $(ELF_CREATEIMAGE) $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 	cd $(DIR_BUILD) && ./$(<F) --extended $(filter-out $(<F), $(^F))
-	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none    
+	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none
 	cat $(APP_IMAGE) >> $(ELF_IMAGE)
+	dd if=/dev/zero bs=1 count=$$(( (512 - $$(stat -c %s $(ELF_IMAGE)) % 512) % 512 )) >> $(ELF_IMAGE)
+	dd if=/dev/zero of=$(ELF_IMAGE) oflag=append conv=notrunc bs=64MB count=1
 
 .PHONY: image

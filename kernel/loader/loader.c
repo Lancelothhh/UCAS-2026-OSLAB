@@ -9,7 +9,6 @@
 
 
 //[p1-task5]
-static uint8_t sector_buf[PAGE_SIZE];
 
 int load_task_page(uint64_t app_location,uint64_t app_size,uintptr_t p_memsz,uint64_t page_va,uint64_t page_kva){
     uint64_t offset=page_va-TASK_BEGIN;
@@ -17,6 +16,7 @@ int load_task_page(uint64_t app_location,uint64_t app_size,uintptr_t p_memsz,uin
     uint64_t copied=0;
     uint64_t disk_offset;
     uint8_t *page=(uint8_t *)(uintptr_t)page_kva;
+    uint8_t sector_buf[SECTOR_SIZE];
     unsigned short app_image_start_sector=*(unsigned short *)pa2kva(0x502001fa);
 
     if(offset>=p_memsz){

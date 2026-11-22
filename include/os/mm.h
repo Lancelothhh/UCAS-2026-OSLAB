@@ -32,6 +32,7 @@
 #define MAP_KERNEL 1
 #define MAP_USER 2
 #define MEM_SIZE 32
+#define PAGE_MAX_NUM 1024
 #define PAGE_SIZE 4096 // 4K
 #define KERNEL_MEM_TOP 0xffffffc060000000
 #define INIT_KERNEL_STACK 0xffffffc052000000
@@ -41,6 +42,12 @@
 #define FREEMEM_KERNEL (INIT_KERNEL_STACK+20*PAGE_SIZE)
 
 #define FREE_PAGE_NUM (KERNEL_MEM_TOP-FREEMEM_KERNEL)/PAGE_SIZE
+
+#define SWAP_SIZE (64*1024*1024)
+#define SWAP_SECTOR_SIZE 512
+#define SWAP_SECTORS_PER_PAGE (PAGE_SIZE/SWAP_SECTOR_SIZE)
+#define SWAP_SLOT_NUM (SWAP_SIZE/PAGE_SIZE)
+
 
 /* Rounding; only works for n = power of two */
 #define ROUND(a, n)     (((((uint64_t)(a))+(n)-1)) & ~((n)-1))
@@ -69,11 +76,17 @@ extern uintptr_t create_user_pgtable(uintptr_t pgdir_kernel);
 extern void delete_user_pgtable(uintptr_t pgdir);
 int copy_user_string(char *dst,const char *src,uint32_t maxlen);
 int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len);
-
+uintptr_t swap_in_page(uintptr_t page_va,uintptr_t pgdir);
 // TODO [P4-task4]: shm_page_get/dt */
 uintptr_t shm_page_get(int key);
 void shm_page_dt(uintptr_t addr);
 
+typedef struct{
+    uintptr_t pgdir;
+    uintptr_t page_pa;
+    uintptr_t user_va;
+    int valid;
+}user_page_record_t;
 
 
 #endif /* MM_H */

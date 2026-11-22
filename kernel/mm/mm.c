@@ -1,11 +1,26 @@
 #include <os/mm.h>
+#include <os/kernel.h>
+#include <os/lock.h>
 #include <csr.h>
 
 // NOTE: A/C-core
 uint8_t free_page_sign[FREE_PAGE_NUM]; // 0: free, 1: used
+user_page_record_t user_page_record[PAGE_MAX_NUM];
+int clock=0;
+
+static spin_lock_t page_pool_lock={UNLOCKED};
+static spin_lock_t mm_state_lock={UNLOCKED};
+static int swap_out_locked(int victim);
+static int clock_select_victim(void);
+
+
+static uint8_t swap_slot_used[SWAP_SLOT_NUM/8];
+static uint16_t swap_start_sector;
+
+
 
 //return va
-ptr_t allocPage(int numPage)
+static ptr_t allocPage_unlocked(int numPage)
 {
     // align PAGE_SIZE
     if(numPage<=0||numPage>FREE_PAGE_NUM){
@@ -32,6 +47,25 @@ ptr_t allocPage(int numPage)
     return 0;
 }
 
+ptr_t allocPage(int numPage)
+{
+    spin_lock_acquire(&page_pool_lock);
+    ptr_t page=allocPage_unlocked(numPage);
+    spin_lock_release(&page_pool_lock);
+    return page;
+}
+
+static void release_page(ptr_t baseAddr)
+{
+    spin_lock_acquire(&page_pool_lock);
+    if(baseAddr>=FREEMEM_KERNEL&&baseAddr<KERNEL_MEM_TOP&&
+       (baseAddr-FREEMEM_KERNEL)%PAGE_SIZE==0){
+        int index=(baseAddr-FREEMEM_KERNEL)/PAGE_SIZE;
+        free_page_sign[index]=0;
+    }
+    spin_lock_release(&page_pool_lock);
+}
+
 
 // NOTE: Only need for S-core to alloc 2MB large page
 #ifdef S_CORE
@@ -48,17 +82,27 @@ ptr_t allocLargePage(int numPage)
 //use va
 void freePage(ptr_t baseAddr)
 {
+    spin_lock_acquire(&mm_state_lock);
     // TODO [P4-task1] (design you 'freePage' here if you need):
     if(baseAddr<FREEMEM_KERNEL||baseAddr>=KERNEL_MEM_TOP){
+        spin_lock_release(&mm_state_lock);
         return;
     }
     if((baseAddr-FREEMEM_KERNEL)%PAGE_SIZE!=0){
+        spin_lock_release(&mm_state_lock);
         return;
     }
     int start=(baseAddr-FREEMEM_KERNEL)/PAGE_SIZE;
     if(free_page_sign[start]==1){
-        free_page_sign[start]=0;
+        release_page(baseAddr);
     }
+    for(int i=0;i<PAGE_MAX_NUM;i++){
+        if(user_page_record[i].valid==1&&user_page_record[i].page_pa==kva2pa(baseAddr)){
+            user_page_record[i].valid=0;
+            break;
+        }
+    }
+    spin_lock_release(&mm_state_lock);
     return;
 }
 
@@ -85,7 +129,7 @@ void share_pgtable(uintptr_t dest_pgdir, uintptr_t src_pgdir)
    return the kernel virtual address for the page
    */
   //use va,return va
-uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir)
+static uintptr_t alloc_page_helper_locked(uintptr_t va, uintptr_t pgdir)
 {
     // TODO [P4-task1] alloc_page_helper:
     PTE *entry2=(PTE *)pgdir;
@@ -112,7 +156,7 @@ uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir)
         if(new_entry0==0){
             if(new_entry1!=0){
                 entry2[vpn2]=0;
-                freePage(new_entry1);
+                release_page(new_entry1);
             }
             return 0;
         }
@@ -128,21 +172,52 @@ uintptr_t alloc_page_helper(uintptr_t va, uintptr_t pgdir)
         if(page==0){
             if(new_entry0!=0){
                 entry1[vpn1]=0;
-                freePage(new_entry0);
+                release_page(new_entry0);
             }
             if(new_entry1!=0){
                 entry2[vpn2]=0;
-                freePage(new_entry1);
+                release_page(new_entry1);
             }
             return 0;
         }
         clear_pgdir(page);
         set_pfn(&entry0[vpn0],kva2pa(page)>>NORMAL_PAGE_SHIFT);
         set_attribute(&entry0[vpn0],_PAGE_PRESENT|_PAGE_READ|_PAGE_WRITE|_PAGE_EXEC|_PAGE_USER|_PAGE_ACCESSED|_PAGE_DIRTY);
+        int p;
+        for(p=0;p<PAGE_MAX_NUM;p++){
+            if(user_page_record[p].valid==0){
+                user_page_record[p].pgdir=pgdir;
+                user_page_record[p].page_pa=kva2pa(page);
+                user_page_record[p].user_va=va;
+                user_page_record[p].valid=1;
+                break;
+            }
+        }
+        if(p==PAGE_MAX_NUM){
+            int victim=clock_select_victim();
+            if(victim<0||swap_out_locked(victim)!=0){
+                entry0[vpn0]=0;
+                release_page(page);
+                return 0;
+            }
+            user_page_record[victim].pgdir=pgdir;
+            user_page_record[victim].page_pa=kva2pa(page);
+            user_page_record[victim].user_va=va;
+            user_page_record[victim].valid=1;
+        }
     }
 
     return pa2kva(get_pa(entry0[vpn0]));
 
+}
+
+
+uintptr_t alloc_page_helper(uintptr_t va,uintptr_t pgdir)
+{
+    spin_lock_acquire(&mm_state_lock);
+    uintptr_t result=alloc_page_helper_locked(va,pgdir);
+    spin_lock_release(&mm_state_lock);
+    return result;
 }
 
 uintptr_t create_user_pgtable(uintptr_t pgdir_kernel){
@@ -216,8 +291,199 @@ int copy_user_string(char *dst,const char *src,uint32_t maxlen){
     return -1;
 }
 
+int clock_select_victim(){
+    for(int i=0;i<2*PAGE_MAX_NUM;i++){
+        if(user_page_record[clock%PAGE_MAX_NUM].valid==1){
+            uintptr_t va=user_page_record[clock%PAGE_MAX_NUM].user_va;
+            PTE *entry2=(PTE *)user_page_record[clock%PAGE_MAX_NUM].pgdir;
+            uint64_t vpn2=(va>>30)&(NUM_PTE_ENTRY-1);
+            uint64_t vpn1=(va>>21)&(NUM_PTE_ENTRY-1);
+            uint64_t vpn0=(va>>12)&(NUM_PTE_ENTRY-1);
+            PTE *entry1=(PTE *)pa2kva(get_pa(entry2[vpn2]));
+            PTE *entry0=(PTE *)pa2kva(get_pa(entry1[vpn1]));
+            PTE *pte=&entry0[vpn0];
+            if(get_attribute(*pte,_PAGE_ACCESSED)!=0){
+                *pte&=~_PAGE_ACCESSED;
+                clock=(clock+1)%PAGE_MAX_NUM;
+                continue;
+            }else{
+                int answer=clock;
+                clock=(clock+1)%PAGE_MAX_NUM;
+                local_flush_tlb_page(va);
+                return answer;
+            }
+        }
+        clock=(clock+1)%(PAGE_MAX_NUM);
+    }
+    return -1;
+}
 
 
+static int alloc_swap_slot(void)
+{
+    for(int i=0;i<SWAP_SLOT_NUM;i++){
+        uint8_t mask=1u<<(i%8);
+        if((swap_slot_used[i/8]&mask)==0){
+            swap_slot_used[i/8]|=mask;
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void free_swap_slot(int slot)
+{
+    if(slot>=0&&slot<SWAP_SLOT_NUM){
+        swap_slot_used[slot/8]&=~(1u<<(slot%8));
+    }
+}
+
+static int swap_out_locked(int victim)
+{
+    if(victim<0||victim>=PAGE_MAX_NUM||user_page_record[victim].valid==0){
+        return -1;
+    }
+
+    user_page_record_t *record=&user_page_record[victim];
+    uintptr_t va=record->user_va;
+    PTE *entry2=(PTE *)record->pgdir;
+    uint64_t vpn2=(va>>30)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn1=(va>>21)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn0=(va>>12)&(NUM_PTE_ENTRY-1);
+
+    if((entry2[vpn2]&_PAGE_PRESENT)==0){
+        return -1;
+    }
+
+    PTE *entry1=(PTE *)pa2kva(get_pa(entry2[vpn2]));
+    if((entry1[vpn1]&_PAGE_PRESENT)==0){
+        return -1;
+    }
+
+    PTE *entry0=(PTE *)pa2kva(get_pa(entry1[vpn1]));
+    PTE *pte=&entry0[vpn0];
+
+    if((*pte&_PAGE_PRESENT)==0||get_pa(*pte)!=record->page_pa){
+        return -1;
+    }
+
+    int slot=alloc_swap_slot();
+    if(slot<0){
+        return -1;
+    }
+
+    uintptr_t start_sector=(uintptr_t)(*(uint16_t *)pa2kva(0x50200004));
+    if(start_sector==0){
+        free_swap_slot(slot);
+        return -1;
+    }
+
+    int result=bios_sd_write(record->page_pa,SWAP_SECTORS_PER_PAGE,
+                             start_sector+slot*SWAP_SECTORS_PER_PAGE);
+    if(result!=0){
+        free_swap_slot(slot);
+        return -1;
+    }
+
+    *pte=0;
+    set_pfn(pte,(uint64_t)slot+1);
+    local_flush_tlb_page(va);
+    release_page(pa2kva(record->page_pa));
+    record->valid=0;
+    return 0;
+}
+
+static uintptr_t swap_in_page_locked(uintptr_t page_va,uintptr_t pgdir)
+{
+    PTE *entry2=(PTE *)pgdir;
+    uint64_t vpn2=(page_va>>30)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn1=(page_va>>21)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn0=(page_va>>12)&(NUM_PTE_ENTRY-1);
+
+    if((entry2[vpn2]&_PAGE_PRESENT)==0){
+        return (uintptr_t)-1;
+    }
+
+    PTE *entry1=(PTE *)pa2kva(get_pa(entry2[vpn2]));
+    if((entry1[vpn1]&_PAGE_PRESENT)==0){
+        return (uintptr_t)-1;
+    }
+
+    PTE *entry0=(PTE *)pa2kva(get_pa(entry1[vpn1]));
+    PTE *pte=&entry0[vpn0];
+
+    if(*pte==0){
+        return (uintptr_t)-1;
+    }
+
+    uint64_t encoded_slot=get_pfn(*pte);
+    if(encoded_slot==0){
+        return (uintptr_t)-1;
+    }
+
+    uint64_t slot=encoded_slot-1;
+    if(slot>=SWAP_SLOT_NUM){
+        return 0;
+    }
+
+    uintptr_t page=allocPage(1);
+    if(page==0){
+        return 0;
+    }
+
+    uintptr_t start_sector=*(uint16_t *)pa2kva(0x50200004);
+    int result=bios_sd_read(kva2pa(page),SWAP_SECTORS_PER_PAGE,
+                            start_sector+slot*SWAP_SECTORS_PER_PAGE);
+    if(result!=0){
+        release_page(page);
+        return 0;
+    }
+
+    int record_index;
+    for(record_index=0;record_index<PAGE_MAX_NUM;record_index++){
+        if(user_page_record[record_index].valid==0){
+            break;
+        }
+    }
+
+    int sign_free=0;
+    if(record_index==PAGE_MAX_NUM){
+        free_swap_slot(slot);
+        sign_free=1;
+        int victim=clock_select_victim();
+        if(victim<0||swap_out_locked(victim)!=0){
+            swap_slot_used[slot/8]|=1u<<(slot%8);
+            release_page(page);
+            return 0;
+        }
+        record_index=victim;
+    }
+
+    *pte=0;
+    set_pfn(pte,kva2pa(page)>>NORMAL_PAGE_SHIFT);
+    set_attribute(pte,_PAGE_PRESENT|_PAGE_READ|_PAGE_WRITE|_PAGE_EXEC|
+                  _PAGE_USER|_PAGE_ACCESSED|_PAGE_DIRTY);
+
+    user_page_record[record_index].pgdir=pgdir;
+    user_page_record[record_index].page_pa=kva2pa(page);
+    user_page_record[record_index].user_va=page_va;
+    user_page_record[record_index].valid=1;
+
+    if(!sign_free){
+        free_swap_slot(slot);
+    }
+    local_flush_tlb_page(page_va);
+    return page;
+}
+
+
+uintptr_t swap_in_page(uintptr_t page_va,uintptr_t pgdir)
+{
+    spin_lock_acquire(&mm_state_lock);
+    uintptr_t result=swap_in_page_locked(page_va,pgdir);
+    spin_lock_release(&mm_state_lock);
+    return result;
+}
 
 uintptr_t shm_page_get(int key)
 {

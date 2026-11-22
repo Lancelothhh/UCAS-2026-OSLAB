@@ -88,23 +88,29 @@ void handle_software_interrupt(regs_context_t *regs, uint64_t stval, uint64_t sc
     unlock_kernel();
 }
 
-void handle_page_fault(regs_context_t *regs, uint64_t stval, uint64_t scause){
-    uintptr_t page_va = ROUNDDOWN(stval,PAGE_SIZE);
+void handle_page_fault(regs_context_t *regs,uint64_t stval,uint64_t scause){
+    uintptr_t page_va=ROUNDDOWN(stval,PAGE_SIZE);
     if(page_va<0x10000||page_va>=0x4000000000){
         do_exit();
     }
-    uintptr_t new_page=alloc_page_helper(page_va,current_running->pgdir);
+
+    uintptr_t new_page=swap_in_page(page_va,current_running->pgdir);
     if(new_page==0){
         do_exit();
     }
-    if(page_va<0x10000+current_running->p_memsz){
-       if(!load_task_page(current_running->app_location,current_running->app_size,current_running->p_memsz,page_va,new_page)){
+    if(new_page==-1){
+        new_page=alloc_page_helper(page_va,current_running->pgdir);
+        if(new_page==0){
             do_exit();
         }
+        if(page_va<0x10000+current_running->p_memsz){
+            if(!load_task_page(current_running->app_location,current_running->app_size,current_running->p_memsz,page_va,new_page)){
+                do_exit();
+            }
+        }
     }
-    
-    local_flush_tlb_page(page_va);
 
+    local_flush_tlb_page(page_va);
 }
 
 void handle_other(regs_context_t *regs, uint64_t stval, uint64_t scause)
