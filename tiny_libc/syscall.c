@@ -280,4 +280,14 @@ void sys_shmpagedt(void *addr)
 {
     /* TODO: [p4-task4] call invoke_syscall to implement sys_shmpagedt */
 }
+
+pthread_t sys_pthread_create(uintptr_t entry, void (*start_routine)(void *), void *arg)
+{
+    return invoke_syscall(SYSCALL_PTHREAD_CREATE,entry,(long)start_routine,(long)arg,0,0);
+}
+
+int sys_pthread_join(pthread_t tid)
+{
+    return invoke_syscall(SYSCALL_PTHREAD_JOIN,tid,0,0,0,0);
+}
 /************************************************************/

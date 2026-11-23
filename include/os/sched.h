@@ -116,6 +116,7 @@ typedef struct pcb
     uint64_t app_location;
     uint64_t app_size;
     uint64_t p_memsz;
+    pid_t tgid;
 
 } pcb_t;
 
@@ -164,8 +165,10 @@ extern void do_process_show();
 extern pid_t do_getpid();
 extern int do_taskset(char *name, int argc, char **argv, uint16_t mask);
 extern int do_taskset_pid(pid_t pid, uint16_t mask);
+extern pid_t do_pthread_create(uintptr_t entry, void (*start_routine)(void *), void *arg);
+extern int do_pthread_join(pid_t tid);
 /************************************************************/
 //[p3-task1]
-void init_pcb_stack(ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point, pcb_t *pcb, int argc, char *argv[]);
+void init_pcb_stack(ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point, pcb_t *pcb, uint64_t argc, char *argv[]);
 
 #endif

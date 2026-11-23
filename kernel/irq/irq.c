@@ -13,6 +13,26 @@
 
 handler_t irq_table[IRQC_COUNT];
 handler_t exc_table[EXCC_COUNT];
+static spin_lock_t page_fault_lock = {UNLOCKED};
+
+static int page_is_present(uintptr_t page_va, uintptr_t pgdir){
+    uintptr_t *pgdir_va=(uintptr_t *)pa2kva(kva2pa(pgdir));
+    uint64_t vpn2=(page_va>>30)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn1=(page_va>>21)&(NUM_PTE_ENTRY-1);
+    uint64_t vpn0=(page_va>>12)&(NUM_PTE_ENTRY-1);
+    if((pgdir_va[vpn2]&_PAGE_PRESENT)==0){
+        return 0;
+    }
+    uintptr_t *pmd_va=(uintptr_t *)pa2kva(get_pa(pgdir_va[vpn2]));
+    if((pmd_va[vpn1]&_PAGE_PRESENT)==0){
+        return 0;
+    }
+    uintptr_t *pte_va=(uintptr_t *)pa2kva(get_pa(pmd_va[vpn1]));
+    if((pte_va[vpn0]&_PAGE_PRESENT)==0){
+        return 0;
+    }
+    return 1;
+}
 
 void interrupt_helper(regs_context_t *regs, uint64_t stval, uint64_t scause)
 {
@@ -94,23 +114,35 @@ void handle_page_fault(regs_context_t *regs,uint64_t stval,uint64_t scause){
         do_exit();
     }
 
+    spin_lock_acquire(&page_fault_lock);
+    if(page_is_present(page_va,current_running->pgdir)){
+        local_flush_tlb_page(page_va);
+        spin_lock_release(&page_fault_lock);
+        return;
+    }
+
     uintptr_t new_page=swap_in_page(page_va,current_running->pgdir);
     if(new_page==0){
+        spin_lock_release(&page_fault_lock);
         do_exit();
     }
     if(new_page==-1){
         new_page=alloc_page_helper(page_va,current_running->pgdir);
         if(new_page==0){
+            spin_lock_release(&page_fault_lock);
             do_exit();
         }
         if(page_va<0x10000+current_running->p_memsz){
-            if(!load_task_page(current_running->app_location,current_running->app_size,current_running->p_memsz,page_va,new_page)){
-                do_exit();
+            if(!load_task_page(current_running->app_location,
+                current_running->app_size,current_running->p_memsz,page_va,new_page)){
+                    spin_lock_release(&page_fault_lock);
+                    do_exit();
             }
         }
     }
 
     local_flush_tlb_page(page_va);
+    spin_lock_release(&page_fault_lock);
 }
 
 void handle_other(regs_context_t *regs, uint64_t stval, uint64_t scause)

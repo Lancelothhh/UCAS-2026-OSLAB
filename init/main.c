@@ -73,7 +73,7 @@ static void init_task_info(uint16_t tasknum, uint16_t taskinfo_sector)
 /************************************************************/
 void init_pcb_stack(
     ptr_t kernel_stack, ptr_t user_stack, ptr_t entry_point, 
-    pcb_t *pcb, int argc, char *argv[])
+    pcb_t *pcb, uint64_t argc, char *argv[])
 {
      /* TODO: [p2-task3] initialization of registers on kernel stack
       * HINT: sp, ra, sepc, sstatus
@@ -136,6 +136,11 @@ static void init_pcb(void)
         pcb[i].cpus_allowed=0;
         pcb[i].kill_pending=0;
         pcb[i].cpu_current=0;
+        pcb[i].pgdir=0;
+        pcb[i].app_location=0;
+        pcb[i].app_size=0;
+        pcb[i].p_memsz=0;
+        pcb[i].tgid=0;
         for(int j=0;j<MBOX_NUM;j++){
             pcb[i].mbox_open_count[j]=0;
         }
@@ -194,6 +199,9 @@ static void init_syscall(void)
     syscall[SYSCALL_MBOX_RECV] = (long (*)())do_mbox_recv;
     syscall[SYSCALL_TASKSET] = (long (*)())do_taskset;
     syscall[SYSCALL_TASKSET_PID] = (long (*)())do_taskset_pid;
+
+    syscall[SYSCALL_PTHREAD_CREATE] = (long (*)())do_pthread_create;
+    syscall[SYSCALL_PTHREAD_JOIN] = (long (*)())do_pthread_join;
 }
 /*
  * Once a CPU core calls this function,

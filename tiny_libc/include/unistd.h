@@ -61,6 +61,9 @@ int sys_mbox_recv(int mbox_idx, void *msg, int msg_length);
 /* shmpageget/dt */
 void* sys_shmpageget(int key);
 void sys_shmpagedt(void *addr);
+
+pthread_t sys_pthread_create(uintptr_t entry, void (*start_routine)(void *), void *arg);
+int sys_pthread_join(pthread_t tid);
 /************************************************************/
 
 #endif

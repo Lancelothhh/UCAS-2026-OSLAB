@@ -50,11 +50,11 @@
    * Disable the FPU to detect illegal usage of floating point in kernel
    * space.
    */
-  li t0, SR_SUM | SR_FS
-  
-  /* TODO: [p2-task3] save sstatus, sepc, stval and scause on kernel stack */
+  li t0, SR_FS
   csrrc t1, CSR_SSTATUS, t0
   sd t1, OFFSET_REG_SSTATUS(sp)
+  li t0, SR_SUM
+  csrs CSR_SSTATUS, t0
 
   csrr t1, CSR_SEPC
   sd t1, OFFSET_REG_SEPC(sp)
@@ -197,16 +197,20 @@ ENDPROC(ret_from_exception)
 ENTRY(exception_handler_entry)
   csrrw sp, CSR_SSCRATCH, sp
   bnez sp, one // if sp!=0, then we are from user mode
+
   csrrw sp, CSR_SSCRATCH, sp
+  
 one:
   SAVE_CONTEXT
 
   ld t0, OFFSET_REG_SSTATUS(sp)
   andi t0, t0, SR_SPP  //0:return U;1:return S
   bnez t0, two
+
   csrr t0, CSR_SSCRATCH 
   sd t0, OFFSET_REG_SP(sp)
   csrw CSR_SSCRATCH, zero  //scratch is a sign of S mode(when scratch=0, then we are from S mode;when scratch!=0, then we are from U mode)
+
 two:
   la ra, ret_from_exception
   mv a0, sp
