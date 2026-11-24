@@ -117,6 +117,7 @@ void handle_page_fault(regs_context_t *regs,uint64_t stval,uint64_t scause){
     spin_lock_acquire(&page_fault_lock);
     if(page_is_present(page_va,current_running->pgdir)){
         local_flush_tlb_page(page_va);
+        local_flush_icache_all();
         spin_lock_release(&page_fault_lock);
         return;
     }
@@ -142,6 +143,7 @@ void handle_page_fault(regs_context_t *regs,uint64_t stval,uint64_t scause){
     }
 
     local_flush_tlb_page(page_va);
+    local_flush_icache_all();
     spin_lock_release(&page_fault_lock);
 }
 

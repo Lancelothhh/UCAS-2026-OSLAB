@@ -74,6 +74,7 @@ void do_scheduler_locked(void)
                 current_running=&pid0_pcb0;
                 set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb0.pgdir)>>NORMAL_PAGE_SHIFT);
                 local_flush_tlb_all();
+                local_flush_icache_all();
                 if(prev->pid!=0 && prev->status==TASK_EXITED){
                         if(!pgdir_in_use(prev->pgdir)){
                             delete_user_pgtable(prev->pgdir);
@@ -86,6 +87,7 @@ void do_scheduler_locked(void)
                 current_running=&pid0_pcb1;
                 set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb1.pgdir)>>NORMAL_PAGE_SHIFT);
                 local_flush_tlb_all();
+                local_flush_icache_all();
                 if(prev->pid!=0 && prev->status==TASK_EXITED){
                         if(!pgdir_in_use(prev->pgdir)){
                             delete_user_pgtable(prev->pgdir);
@@ -110,6 +112,7 @@ void do_scheduler_locked(void)
                     current_running=&pid0_pcb0;
                     set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb0.pgdir)>>NORMAL_PAGE_SHIFT);
                     local_flush_tlb_all();
+                    local_flush_icache_all();
                     if(prev->pid!=0 && prev->status==TASK_EXITED){
                         if(!pgdir_in_use(prev->pgdir)){
                             delete_user_pgtable(prev->pgdir);
@@ -121,6 +124,7 @@ void do_scheduler_locked(void)
                     pid0_pcb1.status=TASK_RUNNING;
                     current_running=&pid0_pcb1;
                     set_satp(SATP_MODE_SV39,0,kva2pa(pid0_pcb1.pgdir)>>NORMAL_PAGE_SHIFT);
+                    local_flush_icache_all();
                     local_flush_tlb_all();
                     if(prev->pid!=0 && prev->status==TASK_EXITED){
                         if(!pgdir_in_use(prev->pgdir)){
@@ -145,6 +149,7 @@ void do_scheduler_locked(void)
     current_running=next;
     set_satp(SATP_MODE_SV39,0,kva2pa(next->pgdir)>>NORMAL_PAGE_SHIFT);
     local_flush_tlb_all();
+    local_flush_icache_all();
     if(prev->pid!=0 && prev->status==TASK_EXITED){
         if(!pgdir_in_use(prev->pgdir)){
             delete_user_pgtable(prev->pgdir);

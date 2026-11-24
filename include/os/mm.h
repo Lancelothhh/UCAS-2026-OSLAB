@@ -48,6 +48,12 @@
 #define SWAP_SECTORS_PER_PAGE (PAGE_SIZE/SWAP_SECTOR_SIZE)
 #define SWAP_SLOT_NUM (SWAP_SIZE/PAGE_SIZE)
 
+#define SHM_VA_BASE 0xe00000000lu
+#define SHM_VA_SLOTS 64
+#define SHM_MAX_PAGES 16
+#define SHM_MAX_MAPS 64
+
+
 
 /* Rounding; only works for n = power of two */
 #define ROUND(a, n)     (((((uint64_t)(a))+(n)-1)) & ~((n)-1))
@@ -87,6 +93,20 @@ typedef struct{
     uintptr_t user_va;
     int valid;
 }user_page_record_t;
+
+typedef struct{
+    int key;
+    uintptr_t page_va;
+    uint32_t ref_count;
+    int valid;
+}shm_page_record_t;
+
+typedef struct{
+    uintptr_t pgdir;
+    uintptr_t va;
+    int shm_idx;
+    int valid;
+}shm_map_record_t;
 
 
 #endif /* MM_H */

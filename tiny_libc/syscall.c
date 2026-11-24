@@ -274,11 +274,13 @@ int sys_taskset_pid(pid_t pid, uint16_t mask){
 void* sys_shmpageget(int key)
 {
     /* TODO: [p4-task4] call invoke_syscall to implement sys_shmpageget */
+    return (void*)invoke_syscall(SYSCALL_SHM_GET,key,0,0,0,0);
 }
 
 void sys_shmpagedt(void *addr)
 {
     /* TODO: [p4-task4] call invoke_syscall to implement sys_shmpagedt */
+    invoke_syscall(SYSCALL_SHM_DT,(long)addr,0,0,0,0);
 }
 
 pthread_t sys_pthread_create(uintptr_t entry, void (*start_routine)(void *), void *arg)
