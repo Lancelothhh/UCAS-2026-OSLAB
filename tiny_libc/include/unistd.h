@@ -64,6 +64,9 @@ void sys_shmpagedt(void *addr);
 
 pthread_t sys_pthread_create(uintptr_t entry, void (*start_routine)(void *), void *arg);
 int sys_pthread_join(pthread_t tid);
+/* net send and recv */
+int sys_net_send(void *txpacket, int length);
+int sys_net_recv(void *rxbuffer, int pkt_num, int *pkt_lens);
 /************************************************************/
 
 #endif
