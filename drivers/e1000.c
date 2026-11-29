@@ -85,6 +85,26 @@ static void e1000_configure_tx(void)
 static void e1000_configure_rx(void)
 {
     /* TODO: [p5-task2] Set e1000 MAC Address to RAR[0] */
+    e1000_write_reg_array(e1000, E1000_RA, 0,(uint32_t)(enetaddr[0] | (enetaddr[1] << 8) | (enetaddr[2] << 16) | (enetaddr[3] << 24)));
+    e1000_write_reg(e1000, E1000_RA, (uint32_t)(enetaddr[4] | (enetaddr[5] << 8) | E1000_RAH_AV));
+
+    for(int i = 0; i < RXDESCS; i++) {
+        rx_desc_array[i].addr = kva2pa((uintptr_t)rx_pkt_buffer[i]);
+        rx_desc_array[i].status = 0;
+        rx_desc_array[i].length = 0;
+        rx_desc_array[i].csum = 0;
+        rx_desc_array[i].errors = 0;
+        rx_desc_array[i].special = 0;
+    }
+    local_flush_dcache();
+    uint64_t rx_desc_array_pa = kva2pa((uintptr_t)rx_desc_array);
+    e1000_write_reg(e1000, E1000_RDBAL, (uint32_t)(rx_desc_array_pa & 0xffffffff));
+    e1000_write_reg(e1000, E1000_RDBAH, (uint32_t)(rx_desc_array_pa >> 32));
+    e1000_write_reg(e1000, E1000_RDLEN, RXDESCS * sizeof(struct e1000_rx_desc));
+    e1000_write_reg(e1000, E1000_RDH, 0);
+    e1000_write_reg(e1000, E1000_RDT, RXDESCS - 1);
+    e1000_write_reg(e1000, E1000_RCTL, E1000_RCTL_EN | E1000_RCTL_BAM | E1000_RCTL_SZ_2048 | E1000_RCTL_RDMTS_HALF);
+    
 
     /* TODO: [p5-task2] Initialize rx descriptors */
 
@@ -149,6 +169,24 @@ int e1000_transmit(void *txpacket, int length)
 int e1000_poll(void *rxbuffer)
 {
     /* TODO: [p5-task2] Receive one packet and put it into rxbuffer */
+    uint32_t head =(e1000_read_reg(e1000, E1000_RDT)+1)%RXDESCS;
+    local_flush_dcache();
+    if((rx_desc_array[head].status & E1000_RXD_STAT_DD) == 0){
+        return 0;
+    }
+    uint16_t length=rx_desc_array[head].length;
+    if(length>RX_PKT_SIZE){
+        length=RX_PKT_SIZE;
+    }
+    memcpy(rxbuffer,rx_pkt_buffer[head],length);
+    rx_desc_array[head].status &= ~E1000_RXD_STAT_DD;
+    rx_desc_array[head].status = 0;
+    rx_desc_array[head].length = 0;
+    rx_desc_array[head].csum = 0;
+    rx_desc_array[head].errors = 0;
+    rx_desc_array[head].special = 0;
+    local_flush_dcache();
+    e1000_write_reg(e1000,E1000_RDT,head);
 
-    return 0;
+    return length;
 }
