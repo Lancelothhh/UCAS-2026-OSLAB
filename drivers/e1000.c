@@ -55,6 +55,22 @@ static void e1000_reset(void)
 static void e1000_configure_tx(void)
 {
     /* TODO: [p5-task1] Initialize tx descriptors */
+    for(int i=0;i<TXDESCS;i++){
+        tx_desc_array[i].addr=kva2pa((uintptr_t)tx_pkt_buffer[i]);
+        tx_desc_array[i].length=0;
+        tx_desc_array[i].cso=0;
+        tx_desc_array[i].cmd=0;
+        tx_desc_array[i].status=E1000_TXD_STAT_DD;
+        tx_desc_array[i].css=0;
+        tx_desc_array[i].special=0;
+    }
+    uint64_t tx_desc_array_pa=kva2pa((uintptr_t)tx_desc_array);
+    e1000_write_reg(e1000, E1000_TDBAL, (uint32_t)(tx_desc_array_pa & 0xffffffff));
+    e1000_write_reg(e1000, E1000_TDBAH, (uint32_t)(tx_desc_array_pa >> 32));
+    e1000_write_reg(e1000, E1000_TDLEN, TXDESCS * sizeof(struct e1000_tx_desc));
+    e1000_write_reg(e1000, E1000_TDH, 0);
+    e1000_write_reg(e1000, E1000_TDT, 0);
+    e1000_write_reg(e1000, E1000_TCTL, E1000_TCTL_EN | E1000_TCTL_PSP | (0x10 << 4) | (0x40 << 12));
 
     /* TODO: [p5-task1] Set up the Tx descriptor base address and length */
 
@@ -105,8 +121,24 @@ void e1000_init(void)
 int e1000_transmit(void *txpacket, int length)
 {
     /* TODO: [p5-task1] Transmit one packet from txpacket */
+    uint32_t tail=e1000_read_reg(e1000,E1000_TDT);
+    local_flush_dcache();
+    if((tx_desc_array[tail].status & E1000_TXD_STAT_DD) == 0){
+        return 0;
+    }
+    if(length>TX_PKT_SIZE){
+        length=TX_PKT_SIZE;
+    }
+    memcpy(tx_pkt_buffer[tail],txpacket,length);
+    tx_desc_array[tail].length=length;
+    tx_desc_array[tail].cmd=E1000_TXD_CMD_EOP | E1000_TXD_CMD_RS;
+    tx_desc_array[tail].status &= ~E1000_TXD_STAT_DD;
+    tail=(tail+1)%TXDESCS;
+    local_flush_dcache();
+    e1000_write_reg(e1000,E1000_TDT,tail);
+    
 
-    return 0;
+    return length;
 }
 
 /**

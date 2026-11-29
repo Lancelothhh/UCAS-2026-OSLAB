@@ -34,11 +34,12 @@ int main(void)
     sys_move_cursor(0, print_location);
     printf("> [SEND] start send package.               \n");
 
-    for(int i = 0; i < 4; i++) {
-        sys_net_send(addr[i], len[i]);
-        sys_move_cursor(0, print_location);
-        printf("> [SEND] totally send package %d/%d !         \n", i + 1, 4);
+    for(int i = 0; i < 100; i++) {
+        addr[i % 4][21] = i;
+        sys_net_send(addr[i % 4], len[i % 4]);
     }
+    sys_move_cursor(0, print_location);
+    printf("> [SEND] totally send package %d/%d !         \n", 100, 100);
 
     return 0;
 }

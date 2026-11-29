@@ -39,7 +39,7 @@ pid_t process_id = 1;
 
 pcb_t *list_node_to_pcb(list_node_t *node)
 {
-    return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t)- sizeof(uintptr_t));
+    return (pcb_t *)((char *)node - 2 * sizeof(reg_t) - 2 * sizeof(ptr_t));
 }
 
 static int pgdir_in_use(uintptr_t pgdir){
