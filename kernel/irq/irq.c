@@ -6,8 +6,10 @@
 #include <os/kernel.h>
 #include <os/loader.h>
 #include <os/mm.h>
+#include <os/net.h>
 #include <os/smp.h>
 #include <printk.h>
+#include <plic.h>
 #include <assert.h>
 #include <screen.h>
 
@@ -75,6 +77,14 @@ void handle_irq_ext(regs_context_t *regs, uint64_t stval, uint64_t scause)
 {
     // TODO: [p5-task4] external interrupt handler.
     // Note: plic_claim and plic_complete will be helpful ...
+    uint32_t irq_id=plic_claim();
+    if(irq_id==0){
+        return;
+    }
+    if(irq_id==PLIC_E1000_PYNQ_IRQ || irq_id==PLIC_E1000_QEMU_IRQ){
+        net_handle_irq();
+    }
+    plic_complete(irq_id);
 }
 
 void init_exception()
@@ -93,6 +103,7 @@ void init_exception()
     /* NOTE: handle_int, handle_other, etc.*/
     irq_table[IRQC_S_TIMER]=handle_irq_timer;
     irq_table[IRQC_S_SOFT]=handle_software_interrupt;
+    irq_table[IRQC_S_EXT]=handle_irq_ext;
     exc_table[EXCC_INST_PAGE_FAULT]=handle_page_fault;
     exc_table[EXCC_LOAD_PAGE_FAULT]=handle_page_fault;
     exc_table[EXCC_STORE_PAGE_FAULT]=handle_page_fault;

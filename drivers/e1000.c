@@ -64,6 +64,7 @@ static void e1000_configure_tx(void)
         tx_desc_array[i].css=0;
         tx_desc_array[i].special=0;
     }
+    local_flush_dcache();
     uint64_t tx_desc_array_pa=kva2pa((uintptr_t)tx_desc_array);
     e1000_write_reg(e1000, E1000_TDBAL, (uint32_t)(tx_desc_array_pa & 0xffffffff));
     e1000_write_reg(e1000, E1000_TDBAH, (uint32_t)(tx_desc_array_pa >> 32));
@@ -88,7 +89,9 @@ static void e1000_configure_rx(void)
     e1000_write_reg_array(e1000, E1000_RA, 0,(uint32_t)(enetaddr[0] | (enetaddr[1] << 8) | (enetaddr[2] << 16) | (enetaddr[3] << 24)));
     e1000_write_reg_array(e1000, E1000_RA, 1, (uint32_t)(enetaddr[4] | (enetaddr[5] << 8) | E1000_RAH_AV));
 
+    /* TODO: [p5-task2] Initialize rx descriptors */
     for(int i = 0; i < RXDESCS; i++) {
+        /* TODO: [p5-task2] Set up the Rx descriptor base address and length */
         rx_desc_array[i].addr = kva2pa((uintptr_t)rx_pkt_buffer[i]);
         rx_desc_array[i].status = 0;
         rx_desc_array[i].length = 0;
@@ -101,20 +104,14 @@ static void e1000_configure_rx(void)
     e1000_write_reg(e1000, E1000_RDBAL, (uint32_t)(rx_desc_array_pa & 0xffffffff));
     e1000_write_reg(e1000, E1000_RDBAH, (uint32_t)(rx_desc_array_pa >> 32));
     e1000_write_reg(e1000, E1000_RDLEN, RXDESCS * sizeof(struct e1000_rx_desc));
+    /* TODO: [p5-task2] Set up the HW Rx Head and Tail descriptor pointers */
     e1000_write_reg(e1000, E1000_RDH, 0);
     e1000_write_reg(e1000, E1000_RDT, RXDESCS - 1);
-    e1000_write_reg(e1000, E1000_RCTL, E1000_RCTL_EN | E1000_RCTL_BAM | E1000_RCTL_SZ_2048 | E1000_RCTL_RDMTS_HALF);
-    
-
-    /* TODO: [p5-task2] Initialize rx descriptors */
-
-    /* TODO: [p5-task2] Set up the Rx descriptor base address and length */
-
-    /* TODO: [p5-task2] Set up the HW Rx Head and Tail descriptor pointers */
-
     /* TODO: [p5-task2] Program the Receive Control Register */
+    e1000_write_reg(e1000, E1000_RCTL, E1000_RCTL_EN | E1000_RCTL_BAM | E1000_RCTL_SZ_2048 | E1000_RCTL_RDMTS_HALF);
 
     /* TODO: [p5-task4] Enable RXDMT0 Interrupt */
+    e1000_write_reg(e1000, E1000_IMS, E1000_IMS_RXDMT0);
 }
 
 /**

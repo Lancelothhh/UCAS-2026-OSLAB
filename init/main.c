@@ -39,6 +39,7 @@
 #include <os/time.h>
 #include <os/ioremap.h>
 #include <sys/syscall.h>
+#include <plic.h>
 #include <atomic.h>
 #include <screen.h>
 #include <e1000.h>
@@ -309,8 +310,8 @@ int main(void)
     printk("> [INIT] Interrupt processing initialization succeeded.\n");
 
     // TODO: [p5-task4] Init plic
-    // plic_init(plic_addr, nr_irqs);
-    // printk("> [INIT] PLIC initialized successfully. addr = 0x%lx, nr_irqs=0x%x\n", plic_addr, nr_irqs);
+    plic_init(plic_addr, nr_irqs);
+    printk("> [INIT] PLIC initialized successfully. addr = 0x%lx, nr_irqs=0x%x\n", plic_addr, nr_irqs);
 
     // Init network device
     e1000_init();
