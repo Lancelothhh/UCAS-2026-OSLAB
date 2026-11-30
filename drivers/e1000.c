@@ -86,7 +86,7 @@ static void e1000_configure_rx(void)
 {
     /* TODO: [p5-task2] Set e1000 MAC Address to RAR[0] */
     e1000_write_reg_array(e1000, E1000_RA, 0,(uint32_t)(enetaddr[0] | (enetaddr[1] << 8) | (enetaddr[2] << 16) | (enetaddr[3] << 24)));
-    e1000_write_reg(e1000, E1000_RA, (uint32_t)(enetaddr[4] | (enetaddr[5] << 8) | E1000_RAH_AV));
+    e1000_write_reg_array(e1000, E1000_RA, 1, (uint32_t)(enetaddr[4] | (enetaddr[5] << 8) | E1000_RAH_AV));
 
     for(int i = 0; i < RXDESCS; i++) {
         rx_desc_array[i].addr = kva2pa((uintptr_t)rx_pkt_buffer[i]);
