@@ -34,7 +34,8 @@ int get_or_alloc_port_channel(int port)
             port_channels[i].used=1;
             port_channels[i].tail=0;
             port_channels[i].count=0;
-            list_head_init(&port_channels[i].wait_queue);
+            port_channels[i].wait_queue.next=&port_channels[i].wait_queue;
+            port_channels[i].wait_queue.prev=&port_channels[i].wait_queue;
             return i;
         }
     }
@@ -145,9 +146,7 @@ int do_net_recv(void *rxbuffer, int pkt_num, int *pkt_lens,int port)
             }
         }
     }
-    unlock_kernel();
 
-    
     return total_bytes;  // Bytes it has received
 }
 
@@ -179,5 +178,4 @@ void e1000_handle_txqe(void){
 
 void e1000_handle_rxdmt0(void){
     net_demux_rx();
-    e1000_write_reg(e1000,E1000_IMC,E1000_IMC_RXDMT0);
 }
