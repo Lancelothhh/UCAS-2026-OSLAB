@@ -19,7 +19,7 @@ int main(void)
         sys_move_cursor(0, print_location);
         printf("[RECV] start recv(%d): ", MAX_RECV_CNT);
 
-        int ret = sys_net_recv(recv_buffer, MAX_RECV_CNT, recv_length);
+        int ret = sys_net_recv(recv_buffer, MAX_RECV_CNT, recv_length,0);
         printf("%d, iteration = %d\n", ret, iteration++);
         char *curr = (char *)recv_buffer;
         for (int i = 0; i < MAX_RECV_CNT; ++i) {

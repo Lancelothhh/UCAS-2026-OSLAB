@@ -46,7 +46,7 @@ int main(int argc, char *argv[])
         sys_move_cursor(0, print_location);
         printf("[RECV] start recv(%d): ", recv_cnt);
 
-        int ret = sys_net_recv(recv_buffer, recv_cnt, recv_length);
+        int ret = sys_net_recv(recv_buffer, recv_cnt, recv_length,0);
         printf("%d, iteration = %d\n", ret, iteration++);
         char *curr = (char *)recv_buffer;
         char *next = curr;
