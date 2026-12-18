@@ -222,6 +222,6 @@ image: $(ELF_CREATEIMAGE) $(ELF_BOOT) $(ELF_MAIN) $(ELF_USER)
 	dd if=$(KERNEL_IMAGE) of=$(ELF_IMAGE) bs=512 conv=sync status=none
 	cat $(APP_IMAGE) >> $(ELF_IMAGE)
 	dd if=/dev/zero bs=1 count=$$(( (512 - $$(stat -c %s $(ELF_IMAGE)) % 512) % 512 )) >> $(ELF_IMAGE)
-	dd if=/dev/zero of=$(ELF_IMAGE) oflag=append conv=notrunc bs=64MB count=1
+	truncate -s 1024M $(ELF_IMAGE)
 
 .PHONY: image

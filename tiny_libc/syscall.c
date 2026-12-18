@@ -304,4 +304,39 @@ int sys_net_recv(void *rxbuffer, int pkt_num, int *pkt_lens,int port)
     /* TODO: [p5-task2] call invoke_syscall to implement sys_net_recv */
     return invoke_syscall(SYSCALL_NET_RECV,(long)rxbuffer,pkt_num,(long)pkt_lens,(long)port,0);
 }
+
+void sys_screen_write(char *buff)
+{
+    invoke_syscall(SYSCALL_SCREEN_WRITE,(long)buff,0,0,0,0);
+}
+
+int sys_fs_mkfs(void)
+{
+    return invoke_syscall(SYSCALL_FS_MKFS,0,0,0,0,0);
+}
+
+int sys_fs_statfs(void)
+{
+    return invoke_syscall(SYSCALL_FS_STATFS,0,0,0,0,0);
+}
+
+int sys_fs_cd(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_CD,(long)path,0,0,0,0);
+}
+
+int sys_fs_mkdir(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_MKDIR,(long)path,0,0,0,0);
+}
+
+int sys_fs_rmdir(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_RMDIR,(long)path,0,0,0,0);
+}
+
+int sys_fs_ls(char *path, int option)
+{
+    return invoke_syscall(SYSCALL_FS_LS,(long)path,option,0,0,0);
+}
 /************************************************************/

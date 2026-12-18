@@ -49,4 +49,23 @@
 #define SYSCALL_NET_SEND 63
 #define SYSCALL_NET_RECV 64
 
+#define SYSCALL_SCREEN_WRITE 65
+
+#define SYSCALL_FS_MKFS       66
+#define SYSCALL_FS_STATFS     67
+#define SYSCALL_FS_CD         68
+#define SYSCALL_FS_MKDIR      69
+#define SYSCALL_FS_RMDIR      70
+#define SYSCALL_FS_LS         71
+#define SYSCALL_FS_TOUCH      72
+#define SYSCALL_FS_CAT        73
+#define SYSCALL_FS_OPEN       74
+#define SYSCALL_FS_READ       75
+#define SYSCALL_FS_WRITE      76
+#define SYSCALL_FS_CLOSE      77
+#define SYSCALL_FS_LN         78
+#define SYSCALL_FS_RM         79
+#define SYSCALL_FS_LSEEK      80
+#define SYSCALL_FS_SYNC       81   
+
 #endif
