@@ -348,6 +348,8 @@ int main(void)
     init_barriers();
     init_conditions();
     init_mbox();
+    init_fs();
+    printk("> [INIT] Barrier, Condition, Mbox and FS initialization succeeded.\n");
 
     smp_init();
 
