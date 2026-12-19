@@ -3,8 +3,9 @@
 
 #include <type.h>
 
-
+    
 /* 磁盘与块基础参数 */
+#define FS_SIZE_MB               512            // 文件系统大小 (MiB)
 #define FS_START_SECTOR          1048576        // 512 MiB 处起始物理扇区
 #define FS_SECTOR_SIZE           512            // 硬件物理扇区大小 (bytes)
 #define FS_BLOCK_SIZE            4096           // 文件系统逻辑块大小 (bytes)
