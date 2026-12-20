@@ -310,32 +310,32 @@ void sys_screen_write(char *buff)
     invoke_syscall(SYSCALL_SCREEN_WRITE,(long)buff,0,0,0,0);
 }
 
-int sys_fs_mkfs(void)
+int sys_mkfs(void)
 {
     return invoke_syscall(SYSCALL_FS_MKFS,0,0,0,0,0);
 }
 
-int sys_fs_statfs(void)
+int sys_statfs(void)
 {
     return invoke_syscall(SYSCALL_FS_STATFS,0,0,0,0,0);
 }
 
-int sys_fs_cd(char *path)
+int sys_cd(char *path)
 {
     return invoke_syscall(SYSCALL_FS_CD,(long)path,0,0,0,0);
 }
 
-int sys_fs_mkdir(char *path)
+int sys_mkdir(char *path)
 {
     return invoke_syscall(SYSCALL_FS_MKDIR,(long)path,0,0,0,0);
 }
 
-int sys_fs_rmdir(char *path)
+int sys_rmdir(char *path)
 {
     return invoke_syscall(SYSCALL_FS_RMDIR,(long)path,0,0,0,0);
 }
 
-int sys_fs_ls(char *path, int option)
+int sys_ls(char *path, int option)
 {
     return invoke_syscall(SYSCALL_FS_LS,(long)path,option,0,0,0);
 }

@@ -167,6 +167,8 @@ int main(void)
         int prompt_drawn = 0;
         if(count<0){
             printf("Too many arguments.\n");
+        }else if(count==0){
+            // empty line
         }else if(strcmp(words[0], "ps")==0){
             if(count==1)
                 sys_ps();
@@ -246,6 +248,70 @@ int main(void)
                 
             
 
+        }else if(strcmp(words[0], "mkfs")==0){
+            if(count != 1){
+                printf("Usage: mkfs\n");
+            }else if(sys_mkfs() != 0){
+                printf("mkfs failed.\n");
+            }
+        }else if(strcmp(words[0], "statfs")==0){
+            if(count != 1){
+                printf("Usage: statfs\n");
+            }else if(sys_statfs() != 0){
+                printf("statfs failed.\n");
+            }
+        }else if(strcmp(words[0], "cd")==0){
+            if(count == 1){
+                if(sys_cd(NULL) != 0)
+                    printf("cd failed.\n");
+            }else if(count == 2){
+                if(sys_cd(words[1]) != 0)
+                    printf("cd: no such directory: %s\n", words[1]);
+            }else{
+                printf("Usage: cd [path]\n");
+            }
+        }else if(strcmp(words[0], "mkdir")==0){
+            if(count != 2){
+                printf("Usage: mkdir <path>\n");
+            }else if(sys_mkdir(words[1]) != 0){
+                printf("mkdir: cannot create directory '%s'\n", words[1]);
+            }
+        }else if(strcmp(words[0], "rmdir")==0){
+            if(count != 2){
+                printf("Usage: rmdir <path>\n");
+            }else if(sys_rmdir(words[1]) != 0){
+                printf("rmdir: failed to remove '%s'\n", words[1]);
+            }
+        }else if(strcmp(words[0], "ls")==0){
+            int option = 0;
+            char *path = NULL;
+            if(count == 1){
+                option = 0;
+                path = NULL;
+            }else if(count == 2){
+                if(strcmp(words[1], "-l") == 0){
+                    option = 1;
+                }else{
+                    path = words[1];
+                }
+            }else if(count == 3){
+                if(strcmp(words[1], "-l") == 0){
+                    option = 1;
+                    path = words[2];
+                }else if(strcmp(words[2], "-l") == 0){
+                    option = 1;
+                    path = words[1];
+                }else{
+                    printf("Usage: ls [-l] [path]\n");
+                    option = -1;
+                }
+            }else{
+                printf("Usage: ls [-l] [path]\n");
+                option = -1;
+            }
+            if(option != -1 && sys_ls(path, option) != 0){
+                printf("ls: cannot access '%s'\n", path ? path : ".");
+            }
         }else{
             printf("Unknown command: %s\n", words[0]);
         }

@@ -274,7 +274,7 @@ static void write_padding(FILE *img, int *phyaddr, int new_phyaddr)
 
 static void write_kernel_info(int nbytes_kernel, FILE *img)
 {
-    unsigned short kernel_size=(unsigned short)nbytes_kernel;
+    unsigned short kernel_size = NBYTES2SEC(nbytes_kernel);
     unsigned short app_image_start_sector=NBYTES2SEC(nbytes_kernel)+1;
 
     fseek(img,OS_SIZE_LOC-2,SEEK_SET);

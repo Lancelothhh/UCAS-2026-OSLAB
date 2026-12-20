@@ -42,6 +42,7 @@
 
 #define NDIRECT                  12
 #define MAX_NAME_LEN             56
+#define MAX_PATH_LEN             256
 
 typedef struct superblock {
     uint32_t magic;

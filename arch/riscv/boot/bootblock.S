@@ -33,8 +33,6 @@ main:
 
 	li t0, os_size_loc
     lhu s0, 0(t0)
-    addi s0, s0, 511
-    srli s0, s0, 9
 	li s1, kernel
 	li s2, 1
 	li s3, bios_func_entry
