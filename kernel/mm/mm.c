@@ -368,6 +368,31 @@ int copy_user_string(char *dst,const char *src,uint32_t maxlen){
     return -1;
 }
 
+int copy_to_user(void *user_dst, const void *kernel_src, uint32_t len) {
+    uint64_t old_sstatus;
+    uint64_t sum_mask = SR_SUM;
+    uint8_t *dst = (uint8_t *)user_dst;
+    const uint8_t *src = (const uint8_t *)kernel_src;
+
+    asm volatile("csrrs %0, sstatus, %1"
+                 : "=r"(old_sstatus)
+                 : "r"(sum_mask)
+                 : "memory");
+
+    for (uint32_t i = 0; i < len; i++) {
+        dst[i] = src[i];
+    }
+
+    if ((old_sstatus & SR_SUM) == 0) {
+        asm volatile("csrc sstatus, %0"
+                     :
+                     : "r"(sum_mask)
+                     : "memory");
+    }
+
+    return 0;
+}
+
 int clock_select_victim(){
     for(int i=0;i<2*PAGE_MAX_NUM;i++){
         if(user_page_record[clock%PAGE_MAX_NUM].valid==1){

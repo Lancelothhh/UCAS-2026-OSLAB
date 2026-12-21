@@ -46,13 +46,6 @@ void sys_move_cursor(int x, int y)
     invoke_syscall(SYSCALL_CURSOR,x,y,0,0,0);
 }
 
-void sys_write(char *buff)
-{
-    /* TODO: [p2-task1] call call_jmptab to implement sys_write */
-    // call_jmptab(SCREEN_WRITE, (long)buff, 0,0,0,0);
-    /* TODO: [p2-task3] call invoke_syscall to implement sys_write */
-    invoke_syscall(SYSCALL_WRITE,(long)buff,0,0,0,0);
-}
 
 void sys_reflush(void)
 {
@@ -338,5 +331,50 @@ int sys_rmdir(char *path)
 int sys_ls(char *path, int option)
 {
     return invoke_syscall(SYSCALL_FS_LS,(long)path,option,0,0,0);
+}
+
+int sys_touch(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_TOUCH,(long)path,0,0,0,0);
+}
+
+int sys_cat(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_CAT,(long)path,0,0,0,0);
+}
+
+int sys_open(char *path, int mode)
+{
+    return invoke_syscall(SYSCALL_FS_OPEN,(long)path,mode,0,0,0);
+}
+
+int sys_read(int fd, char *buff, int length)
+{
+    return invoke_syscall(SYSCALL_FS_READ,fd,(long)buff,length,0,0);
+}
+
+int sys_write(int fd, char *buff, int length)
+{
+    return invoke_syscall(SYSCALL_FS_WRITE,fd,(long)buff,length,0,0);
+}
+
+int sys_close(int fd)
+{
+    return invoke_syscall(SYSCALL_FS_CLOSE,fd,0,0,0,0);
+}
+
+int sys_ln(char *src_path, char *dst_path)
+{
+    return invoke_syscall(SYSCALL_FS_LN,(long)src_path,(long)dst_path,0,0,0);
+}
+
+int sys_rm(char *path)
+{
+    return invoke_syscall(SYSCALL_FS_RM,(long)path,0,0,0,0);
+}
+
+int sys_lseek(int fd, int offset, int whence)
+{
+    return invoke_syscall(SYSCALL_FS_LSEEK,fd,offset,whence,0,0);
 }
 /************************************************************/

@@ -44,6 +44,25 @@
 #define MAX_NAME_LEN             56
 #define MAX_PATH_LEN             256
 
+
+#define O_RDONLY   1
+#define O_WRONLY   2
+#define O_RDWR     3
+
+#define SEEK_SET   0
+#define SEEK_CUR   1
+#define SEEK_END   2
+
+#define NUM_FDESCS 64
+
+typedef struct fdesc {
+    uint32_t ino;
+    uint32_t mode;
+    uint64_t r_pos;
+    uint64_t w_pos;
+    uint8_t  valid;
+} fdesc_t;
+
 typedef struct superblock {
     uint32_t magic;
     uint32_t fs_size;
@@ -92,6 +111,18 @@ int do_cd(char *path);
 int do_mkdir(char *path);
 int do_rmdir(char *path);
 int do_ls(char *path, int option);
+
+
+/* Task 2 内核系统调用声明 */
+int do_touch(char *path);
+int do_cat(char *path);
+int do_open(char *path, int mode);
+int do_read(int fd, char *buff, int length);
+int do_write(int fd, char *buff, int length);
+int do_close(int fd);
+int do_ln(char *target_path, char *link_path);
+int do_rm(char *path);
+int do_lseek(int fd, int offset, int whence);
 
 
 #endif // __FS_H__

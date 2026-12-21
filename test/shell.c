@@ -312,6 +312,30 @@ int main(void)
             if(option != -1 && sys_ls(path, option) != 0){
                 printf("ls: cannot access '%s'\n", path ? path : ".");
             }
+        }else if(strcmp(words[0], "touch")==0){
+            if(count != 2){
+                printf("Usage: touch <path>\n");
+            }else if(sys_touch(words[1]) != 0){
+                printf("touch: cannot create file '%s'\n", words[1]);
+            }
+        }else if(strcmp(words[0], "cat")==0){
+            if(count != 2){
+                printf("Usage: cat <path>\n");
+            }else if(sys_cat(words[1]) != 0){
+                printf("cat: cannot read file '%s'\n", words[1]);
+            }
+        }else if(strcmp(words[0], "ln")==0){
+            if(count != 3){
+                printf("Usage: ln <src> <dst>\n");
+            }else if(sys_ln(words[1], words[2]) != 0){
+                printf("ln: failed to link '%s' -> '%s'\n", words[1], words[2]);
+            }
+        }else if(strcmp(words[0], "rm")==0){
+            if(count != 2){
+                printf("Usage: rm <path>\n");
+            }else if(sys_rm(words[1]) != 0){
+                printf("rm: cannot remove '%s'\n", words[1]);
+            }
         }else{
             printf("Unknown command: %s\n", words[0]);
         }
