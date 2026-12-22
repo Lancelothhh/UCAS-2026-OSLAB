@@ -377,4 +377,9 @@ int sys_lseek(int fd, int offset, int whence)
 {
     return invoke_syscall(SYSCALL_FS_LSEEK,fd,offset,whence,0,0);
 }
+
+int sys_fs_sync(int cmd)
+{
+    return invoke_syscall(SYSCALL_FS_SYNC,cmd,0,0,0,0);
+}
 /************************************************************/

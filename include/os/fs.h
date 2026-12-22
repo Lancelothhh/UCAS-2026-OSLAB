@@ -113,7 +113,6 @@ int do_rmdir(char *path);
 int do_ls(char *path, int option);
 
 
-/* Task 2 内核系统调用声明 */
 int do_touch(char *path);
 int do_cat(char *path);
 int do_open(char *path, int mode);
@@ -123,6 +122,9 @@ int do_close(int fd);
 int do_ln(char *target_path, char *link_path);
 int do_rm(char *path);
 int do_lseek(int fd, int offset, int whence);
+
+void fs_cache_timer_tick(void);
+int do_fs_sync(int cmd);
 
 
 #endif // __FS_H__

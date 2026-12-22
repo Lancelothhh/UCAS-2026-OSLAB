@@ -333,6 +333,7 @@ void delete_user_pgtable(uintptr_t pgdir){
     freePage(pgdir);
 }
 
+__attribute__((optimize("O2")))
 int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len){
     uint64_t old_sstatus;
     uint64_t sum_mask=SR_SUM;
@@ -344,8 +345,18 @@ int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len){
                  :"r"(sum_mask)
                  :"memory");
 
-    for(uint32_t i=0;i<len;i++){
-        dst[i]=src[i];
+    if((((uintptr_t)dst | (uintptr_t)src) & 7u) == 0){
+        uint64_t *d64=(uint64_t *)dst;
+        const uint64_t *s64=(const uint64_t *)src;
+        while(len>=8){
+            *d64++=*s64++;
+            len-=8;
+        }
+        dst=(uint8_t *)d64;
+        src=(const uint8_t *)s64;
+    }
+    while(len--){
+        *dst++=*src++;
     }
 
     if((old_sstatus&SR_SUM)==0){
@@ -368,6 +379,7 @@ int copy_user_string(char *dst,const char *src,uint32_t maxlen){
     return -1;
 }
 
+__attribute__((optimize("O2")))
 int copy_to_user(void *user_dst, const void *kernel_src, uint32_t len) {
     uint64_t old_sstatus;
     uint64_t sum_mask = SR_SUM;
@@ -379,8 +391,18 @@ int copy_to_user(void *user_dst, const void *kernel_src, uint32_t len) {
                  : "r"(sum_mask)
                  : "memory");
 
-    for (uint32_t i = 0; i < len; i++) {
-        dst[i] = src[i];
+    if ((((uintptr_t)dst | (uintptr_t)src) & 7u) == 0) {
+        uint64_t *d64 = (uint64_t *)dst;
+        const uint64_t *s64 = (const uint64_t *)src;
+        while (len >= 8) {
+            *d64++ = *s64++;
+            len -= 8;
+        }
+        dst = (uint8_t *)d64;
+        src = (const uint8_t *)s64;
+    }
+    while (len--) {
+        *dst++ = *src++;
     }
 
     if ((old_sstatus & SR_SUM) == 0) {

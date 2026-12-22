@@ -8,8 +8,20 @@
 static char wbuf[CROSS_LEN];
 static char rbuf[CROSS_LEN];
 
+static void clear_top(void)
+{
+    static const char blank[] =
+        "                                                                              ";
+    for (int y = 0; y < 19; y++) {
+        sys_move_cursor(0, y);
+        printf("%s", blank);
+    }
+    sys_move_cursor(0, 0);
+}
+
 int main(void)
 {
+    clear_top();
     printf("=== [A-core Test] Start ===\n");
 
     // 1. Cross-block & unaligned read/write

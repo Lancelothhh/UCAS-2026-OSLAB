@@ -48,4 +48,22 @@ void fs_raw_read_block(uint32_t blk_no, void *buf);
 void fs_raw_write_block(uint32_t blk_no, const void *buf);
 
 
+void fs_cache_init(void);
+void fs_cache_invalidate_all(void);
+void fs_cache_read_block(uint32_t blk_no, void *buf);
+void fs_cache_write_block(uint32_t blk_no, const void *buf);
+void fs_cache_flush_all(void);
+
+int  dentry_cache_lookup(uint32_t parent_ino, const char *name, dentry_t *out);
+void dentry_cache_insert(uint32_t parent_ino, const char *name, uint32_t child_ino, uint32_t type);
+void dentry_cache_remove(uint32_t parent_ino, const char *name);
+
+int  inode_cache_get(uint32_t ino, inode_t *dst);
+void inode_cache_put(const inode_t *src);
+void inode_cache_invalidate(uint32_t ino);
+
+void fs_cache_apply_vm_config(const char *content, uint32_t len);
+int  fs_cache_need_flush(void);
+void fs_cache_set_enabled(int en);
+
 #endif

@@ -2,6 +2,8 @@
 #include <pgtable.h>
 #include <os/kernel.h>
 #include <os/string.h>
+#include <os/fs_cache.h>
+#include <atomic.h>
 #include <os/time.h>
 #include <printk.h>
 #include <os/mm.h>
@@ -21,19 +23,36 @@ superblock_t superblock;
 spin_lock_t fs_lock;
 static uint32_t current_dir_ino = ROOT_INO;
 static fdesc_t fdesc_table[NUM_FDESCS];
+static uint32_t vm_file_ino = 0;
+static int fs_initialized=0;
+
+static int dir_add_entry(inode_t *inode, const char *name, uint32_t ino, uint32_t type);
+static int resolve_path(const char *path, uint32_t *out_ino);
 
 
 
-void fs_read_block(uint32_t blk_no, void *buf)
+void fs_raw_read_block(uint32_t blk_no, void *buf)
 {
+    if (blk_no >= FS_TOTAL_BLOCKS) return;
     uint32_t sector_no = FS_START_SECTOR + blk_no * SECTORS_PER_BLOCK;
     bios_sd_read((unsigned)kva2pa((uintptr_t)buf), SECTORS_PER_BLOCK, sector_no);
 }
 
-void fs_write_block(uint32_t blk_no, void *buf)
+void fs_raw_write_block(uint32_t blk_no, const void *buf)
 {
+    if (blk_no >= FS_TOTAL_BLOCKS) return;
     uint32_t sector_no = FS_START_SECTOR + blk_no * SECTORS_PER_BLOCK;
     bios_sd_write((unsigned)kva2pa((uintptr_t)buf), SECTORS_PER_BLOCK, sector_no);
+}
+
+void fs_read_block(uint32_t blk_no, void *buf)
+{
+    fs_cache_read_block(blk_no, buf);
+}
+
+void fs_write_block(uint32_t blk_no, const void *buf)
+{
+    fs_cache_write_block(blk_no, buf);
 }
 
 void sync_superblock(void)
@@ -115,18 +134,26 @@ static void free_inode(uint32_t inode_no){
     if((inode_bitmap_buf[inode_no/8]&(1<<(inode_no%8)))==0){
         return;
     }
+    fs_read_block(INODE_TABLE_OFFSET+inode_no/INODES_PER_BLOCK, inode_block_buf);
+    memset(inode_block_buf+(inode_no%INODES_PER_BLOCK)*INODE_SIZE, 0, INODE_SIZE);
+    fs_write_block(INODE_TABLE_OFFSET+inode_no/INODES_PER_BLOCK, inode_block_buf);
     superblock.used_inode_count--;
     inode_bitmap_buf[inode_no/8]&=~(1<<(inode_no%8));
     fs_write_block(INODE_BITMAP_OFFSET, inode_bitmap_buf);
     sync_superblock();
+    inode_cache_invalidate(inode_no);
 }
 
 static void read_inode(uint32_t inode_no, inode_t *inode){
     if(inode_no<=0||inode_no>=FS_INODE_NUM){
         return;
     }
+    if(inode_cache_get(inode_no, inode)==0){
+        return;
+    }
     fs_read_block(INODE_TABLE_OFFSET+inode_no/INODES_PER_BLOCK, inode_block_buf);
     memcpy((uint8_t *)inode, inode_block_buf+(inode_no%INODES_PER_BLOCK)*INODE_SIZE, sizeof(inode_t));
+    inode_cache_put(inode);
 }
 
 static void write_inode(uint32_t inode_no, inode_t *inode){
@@ -136,6 +163,7 @@ static void write_inode(uint32_t inode_no, inode_t *inode){
     fs_read_block(INODE_TABLE_OFFSET+inode_no/INODES_PER_BLOCK, inode_block_buf);
     memcpy(inode_block_buf+(inode_no%INODES_PER_BLOCK)*INODE_SIZE, (const uint8_t *)inode, sizeof(inode_t));
     fs_write_block(INODE_TABLE_OFFSET+inode_no/INODES_PER_BLOCK, inode_block_buf);
+    inode_cache_put(inode);
 }
 
 static uint32_t bmap(inode_t *inode,uint32_t logical_block_no,int alloc){
@@ -260,11 +288,108 @@ static void free_inode_blocks(inode_t *inode){
     write_inode(inode->ino, inode);
 }
 
+static void load_vm_config_locked(void){
+    if(vm_file_ino==0){
+        if(resolve_path("/proc/sys/vm", &vm_file_ino)!=0){
+            vm_file_ino=0;
+            return;
+        }
+    }
+    inode_t vm_inode;
+    read_inode(vm_file_ino, &vm_inode);
+    if(vm_inode.type!=INODE_TYPE_FILE || vm_inode.size==0){
+        return;
+    }
+    uint32_t blk_no=bmap(&vm_inode, 0, 0);
+    if(blk_no==0){
+        return;
+    }
+    fs_read_block(blk_no, data_block_buf);
+    uint32_t len=(vm_inode.size>FS_BLOCK_SIZE)?FS_BLOCK_SIZE:(uint32_t)vm_inode.size;
+    fs_cache_apply_vm_config((const char *)data_block_buf, len);
+}
+
+static void create_proc_sys_vm_locked(void){
+    uint64_t now=get_ticks();
+    inode_t root_inode;
+    read_inode(ROOT_INO, &root_inode);
+
+    /* /proc */
+    uint32_t proc_ino=alloc_inode();
+    if(proc_ino==0){
+        return;
+    }
+    inode_t proc_inode;
+    memset(&proc_inode, 0, sizeof(inode_t));
+    proc_inode.ino=proc_ino;
+    proc_inode.type=INODE_TYPE_DIR;
+    proc_inode.mode=0755;
+    proc_inode.nlinks=2;
+    proc_inode.atime=now;
+    proc_inode.mtime=now;
+    proc_inode.ctime=now;
+    dir_add_entry(&proc_inode, ".", proc_ino, INODE_TYPE_DIR);
+    dir_add_entry(&proc_inode, "..", ROOT_INO, INODE_TYPE_DIR);
+    write_inode(proc_ino, &proc_inode);
+    root_inode.nlinks++;
+    dir_add_entry(&root_inode, "proc", proc_ino, INODE_TYPE_DIR);
+
+    /* /proc/sys */
+    uint32_t sys_ino=alloc_inode();
+    if(sys_ino==0){
+        return;
+    }
+    inode_t sys_inode;
+    memset(&sys_inode, 0, sizeof(inode_t));
+    sys_inode.ino=sys_ino;
+    sys_inode.type=INODE_TYPE_DIR;
+    sys_inode.mode=0755;
+    sys_inode.nlinks=2;
+    sys_inode.atime=now;
+    sys_inode.mtime=now;
+    sys_inode.ctime=now;
+    dir_add_entry(&sys_inode, ".", sys_ino, INODE_TYPE_DIR);
+    dir_add_entry(&sys_inode, "..", proc_ino, INODE_TYPE_DIR);
+    write_inode(sys_ino, &sys_inode);
+    proc_inode.nlinks++;
+    dir_add_entry(&proc_inode, "sys", sys_ino, INODE_TYPE_DIR);
+
+    /* /proc/sys/vm */
+    uint32_t vm_ino=alloc_inode();
+    if(vm_ino==0){
+        return;
+    }
+    inode_t vm_inode;
+    memset(&vm_inode, 0, sizeof(inode_t));
+    vm_inode.ino=vm_ino;
+    vm_inode.type=INODE_TYPE_FILE;
+    vm_inode.mode=0644;
+    vm_inode.nlinks=1;
+    vm_inode.atime=now;
+    vm_inode.mtime=now;
+    vm_inode.ctime=now;
+    const char *def_cfg="page_cache_policy = write back\nwrite_back_freq = 30\n";
+    uint32_t cfg_len=strlen(def_cfg);
+    uint32_t blk_no=bmap(&vm_inode, 0, 1);
+    if(blk_no!=0){
+        memset(data_block_buf, 0, FS_BLOCK_SIZE);
+        memcpy(data_block_buf, (const uint8_t *)def_cfg, cfg_len);
+        fs_write_block(blk_no, data_block_buf);
+        vm_inode.size=cfg_len;
+    }
+    write_inode(vm_ino, &vm_inode);
+    dir_add_entry(&sys_inode, "vm", vm_ino, INODE_TYPE_FILE);
+    vm_file_ino=vm_ino;
+}
+
 int do_mkfs(void)
 {
     spin_lock_acquire(&fs_lock);
     printk("[FS] Start initialize filesystem!\n");
     printk("[FS] Setting superblock...\n");
+
+    fs_cache_init();
+    vm_file_ino=0;
 
     memset(&superblock, 0, sizeof(superblock_t));
     superblock.magic                    = MAGIC_NUMBER;
@@ -288,6 +413,7 @@ int do_mkfs(void)
     memset(data_block_buf, 0, FS_BLOCK_SIZE);
     memset(zero_buf, 0, FS_BLOCK_SIZE);
     memset(sb_buf, 0, FS_BLOCK_SIZE);
+    memset(fdesc_table, 0, sizeof(fdesc_table));
 
     inode_bitmap_buf[0] |= 1;
     for (uint32_t b = 0; b < DATA_BLOCK_OFFSET; b++) {
@@ -323,6 +449,7 @@ int do_mkfs(void)
 
     uint32_t root_blk = bmap(&root_inode, 0, 1);
     if (root_blk == 0) {
+        spin_lock_release(&fs_lock);
         return -1;
     }
 
@@ -354,12 +481,16 @@ int do_mkfs(void)
            superblock.inode_size, superblock.dentry_size);
     printk("[FS] Initialize filesystem finished!\n");
 
+    create_proc_sys_vm_locked();
+    fs_cache_flush_all();
+
     spin_lock_release(&fs_lock);
     return 0;
 }
 
 void init_fs(){
     spin_lock_init(&fs_lock);
+    fs_cache_init();
     memset(&superblock, 0, sizeof(superblock));
     fs_read_block(SUPERBLOCK_OFFSET, sb_buf);
     memcpy((uint8_t *)&superblock, sb_buf, sizeof(superblock_t));
@@ -380,6 +511,8 @@ void init_fs(){
         fs_read_block(BLOCK_BITMAP_OFFSET+i, block_bitmap_buf+i*FS_BLOCK_SIZE);
     }
     current_dir_ino = ROOT_INO;
+    vm_file_ino=0;
+    load_vm_config_locked();
 }
 
 int do_statfs(void){
@@ -411,6 +544,15 @@ static int dir_lookup(inode_t *dir, const char *name, dentry_t *out){
     if(name==NULL||name[0]=='\0'||strlen(name)>=MAX_NAME_LEN){
         return -1;
     }
+
+    if(dir->type!=INODE_TYPE_DIR){
+        return -1;
+    }
+    
+    if(dentry_cache_lookup(dir->ino,name,out)==0){
+        return 0;
+    }
+
     uint32_t num_blocks=(dir->size+FS_BLOCK_SIZE-1)/FS_BLOCK_SIZE;
     for(uint32_t i=0;i<num_blocks;i++){
         uint32_t blk_no=bmap(dir, i, 0);
@@ -427,6 +569,7 @@ static int dir_lookup(inode_t *dir, const char *name, dentry_t *out){
                 if(out!=NULL){
                     memcpy((uint8_t *)out, (const uint8_t *)&entries[j], sizeof(dentry_t));
                 }
+                dentry_cache_insert(dir->ino,name,entries[j].ino,entries[j].type);
                 return 0;
             }
         }
@@ -462,6 +605,7 @@ static int dir_add_entry(inode_t *inode, const char *name, uint32_t ino, uint32_
             }
             inode->mtime=get_ticks();
             write_inode(inode->ino, inode);
+            dentry_cache_insert(inode->ino,name,ino,type);
             return 0;
         }
     }
@@ -479,6 +623,7 @@ static int dir_add_entry(inode_t *inode, const char *name, uint32_t ino, uint32_
     inode->size=(uint64_t)(num_blocks*DENTRIES_PER_BLOCK+1)*DENTRY_SIZE;
     inode->mtime=get_ticks();
     write_inode(inode->ino, inode);
+    dentry_cache_insert(inode->ino,name,ino,type);
     return 0;
 }
 
@@ -503,6 +648,7 @@ static int dir_remove_entry(inode_t *dir, const char *name){
                 fs_write_block(blk_no, data_block_buf);
                 dir->mtime=get_ticks();
                 write_inode(dir->ino, dir);
+                dentry_cache_remove(dir->ino,name);
                 return 0;
             }
         }
@@ -1023,8 +1169,6 @@ int do_read(int fd,char *buff,int length){
         fdesc->r_pos+=bytes_to_copy;
     }
 
-    inode.atime=get_ticks();
-    write_inode(inode.ino, &inode);
     spin_lock_release(&fs_lock);
     return (int)bytes_read;
 }
@@ -1080,7 +1224,12 @@ int do_write(int fd,char *buff,int length){
     }
     inode.mtime=get_ticks();
     write_inode(inode.ino, &inode);
+
+    if(vm_file_ino!=0 && inode.ino==vm_file_ino){
+        load_vm_config_locked();
+    }
     spin_lock_release(&fs_lock);
+
     if(bytes_written==0){
         return -1;
     }
@@ -1312,7 +1461,7 @@ int do_lseek(int fd,int offset,int whence){
             return -1;
     }
 
-    if(new_pos<0){
+    if(new_pos<0 || new_pos>(int64_t)0x7fffffff || (uint64_t)new_pos>(uint64_t)FS_TOTAL_BLOCKS*FS_BLOCK_SIZE){
         spin_lock_release(&fs_lock);
         return -1;
     }
@@ -1322,4 +1471,38 @@ int do_lseek(int fd,int offset,int whence){
 
     spin_lock_release(&fs_lock);
     return (int)new_pos;
+}
+
+void fs_cache_timer_tick(void){
+    if(!fs_initialized){
+        return;
+    }
+    if(!fs_cache_need_flush()){
+        return;
+    }
+    if(atomic_swap(LOCKED, (ptr_t)&fs_lock.status)==UNLOCKED){
+        fs_cache_flush_all();
+        spin_lock_release(&fs_lock);
+    }
+}
+
+int do_fs_sync(int cmd){
+    spin_lock_acquire(&fs_lock);
+    if(cmd==0){
+        fs_cache_flush_all();
+        load_vm_config_locked();
+    }else if(cmd==1){
+        fs_cache_set_enabled(1);
+    }else if(cmd==2){
+        fs_cache_flush_all();
+        fs_cache_set_enabled(0);
+    }else if(cmd==3){
+        fs_cache_flush_all();
+        fs_cache_invalidate_all();
+    }else{
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+    spin_lock_release(&fs_lock);
+    return 0;
 }

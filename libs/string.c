@@ -1,17 +1,40 @@
 #include <os/string.h>
 
+__attribute__((optimize("O2")))
 void memcpy(uint8_t *dest, const uint8_t *src, uint32_t len)
 {
-    for (; len != 0; len--) {
+    if ((((uintptr_t)dest | (uintptr_t)src) & 7u) == 0) {
+        uint64_t *d64 = (uint64_t *)dest;
+        const uint64_t *s64 = (const uint64_t *)src;
+        while (len >= 8) {
+            *d64++ = *s64++;
+            len -= 8;
+        }
+        dest = (uint8_t *)d64;
+        src = (const uint8_t *)s64;
+    }
+    while (len--) {
         *dest++ = *src++;
     }
 }
 
+__attribute__((optimize("O2")))
 void memset(void *dest, uint8_t val, uint32_t len)
 {
     uint8_t *dst = (uint8_t *)dest;
-
-    for (; len != 0; len--) {
+    if ((((uintptr_t)dst) & 7u) == 0 && len >= 8) {
+        uint64_t v64 = (uint64_t)val;
+        v64 |= v64 << 8;
+        v64 |= v64 << 16;
+        v64 |= v64 << 32;
+        uint64_t *d64 = (uint64_t *)dst;
+        while (len >= 8) {
+            *d64++ = v64;
+            len -= 8;
+        }
+        dst = (uint8_t *)d64;
+    }
+    while (len--) {
         *dst++ = val;
     }
 }

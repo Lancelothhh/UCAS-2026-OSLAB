@@ -31,6 +31,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #define SHELL_BEGIN 20
 #define SHELL_INPUT_MAX 128
@@ -111,6 +112,36 @@ static int parse_pid(const char *text, pid_t *pid){
         return 0;
     *pid = (pid_t)value;
     return 1;
+}
+
+static int shell_set_vm_cfg(const char *policy, const char *freq_str)
+{
+    int fd = sys_open("/proc/sys/vm", O_RDWR);
+    if (fd < 0) {
+        printf("cache: cannot open /proc/sys/vm\n");
+        return -1;
+    }
+    char cfg[128];
+    strcpy(cfg, "page_cache_policy = ");
+    strcat(cfg, policy);
+    strcat(cfg, "\nwrite_back_freq = ");
+    strcat(cfg, freq_str);
+    strcat(cfg, "\n");
+    int len = strlen(cfg);
+    // Pad trailing spaces if shorter than previous config to avoid stale tail chars
+    while (len < 64) {
+        cfg[len++] = ' ';
+    }
+    cfg[len - 1] = '\n';
+    cfg[len] = '\0';
+    sys_lseek(fd, 0, SEEK_SET);
+    int wr = sys_write(fd, cfg, len);
+    sys_close(fd);
+    if (wr != len) {
+        printf("cache: write /proc/sys/vm failed\n");
+        return -1;
+    }
+    return 0;
 }
 
 int main(void)
@@ -335,6 +366,32 @@ int main(void)
                 printf("Usage: rm <path>\n");
             }else if(sys_rm(words[1]) != 0){
                 printf("rm: cannot remove '%s'\n", words[1]);
+            }
+        }else if(strcmp(words[0], "cache")==0){
+            if(count == 1 || (count == 2 && strcmp(words[1], "status") == 0)){
+                if(sys_cat("/proc/sys/vm") != 0)
+                    printf("cache: cannot read /proc/sys/vm\n");
+            }else if(count >= 2 && strcmp(words[1], "wb") == 0){
+                const char *freq = (count == 3) ? words[2] : "30";
+                if(shell_set_vm_cfg("write back", freq) == 0)
+                    printf("Cache switched to write back (freq=%ss).\n", freq);
+            }else if(count == 2 && strcmp(words[1], "wt") == 0){
+                if(shell_set_vm_cfg("write through", "30") == 0)
+                    printf("Cache switched to write through (dirty blocks flushed).\n");
+            }else if(count == 2 && strcmp(words[1], "sync") == 0){
+                sys_fs_sync(0);
+                printf("Cache flushed and vm config reloaded.\n");
+            }else if(count == 2 && strcmp(words[1], "on") == 0){
+                sys_fs_sync(1);
+                printf("FS cache enabled.\n");
+            }else if(count == 2 && strcmp(words[1], "off") == 0){
+                sys_fs_sync(2);
+                printf("FS cache flushed and disabled.\n");
+            }else if(count == 2 && strcmp(words[1], "clear") == 0){
+                sys_fs_sync(3);
+                printf("FS cache flushed and invalidated (cold).\n");
+            }else{
+                printf("Usage: cache [status|wb [freq]|wt|sync|on|off|clear]\n");
             }
         }else{
             printf("Unknown command: %s\n", words[0]);

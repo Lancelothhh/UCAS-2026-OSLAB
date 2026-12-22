@@ -1,6 +1,7 @@
 #include <os/list.h>
 #include <os/sched.h>
 #include <type.h>
+#include <os/fs.h>
 
 uint64_t time_elapsed = 0;
 uint64_t time_base = 0;
@@ -47,4 +48,5 @@ void check_sleeping(void)
             node=node->next;
         }
     }
+    fs_cache_timer_tick();
 }

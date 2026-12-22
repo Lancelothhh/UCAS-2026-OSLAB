@@ -256,7 +256,7 @@ static void init_syscall(void)
     syscall[SYSCALL_FS_LN]     = (long (*)())do_ln;
     syscall[SYSCALL_FS_RM]     = (long (*)())do_rm;
     syscall[SYSCALL_FS_LSEEK]  = (long (*)())do_lseek;
-    // syscall[SYSCALL_FS_SYNC]   = (long (*)())do_fs_sync;
+    syscall[SYSCALL_FS_SYNC]   = (long (*)())do_fs_sync;
 }
 /*
  * Once a CPU core calls this function,
