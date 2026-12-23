@@ -382,4 +382,14 @@ int sys_fs_sync(int cmd)
 {
     return invoke_syscall(SYSCALL_FS_SYNC,cmd,0,0,0,0);
 }
+
+int sys_pwd(char *buf, int size)
+{
+    return invoke_syscall(SYSCALL_FS_PWD,(long)buf,size,0,0,0);
+}
+
+int sys_mv(char *src_path, char *dst_path)
+{
+    return invoke_syscall(SYSCALL_FS_MV,(long)src_path,(long)dst_path,0,0,0);
+}
 /************************************************************/

@@ -393,6 +393,23 @@ int main(void)
             }else{
                 printf("Usage: cache [status|wb [freq]|wt|sync|on|off|clear]\n");
             }
+        }else if(strcmp(words[0], "pwd")==0){
+            if(count != 1){
+                printf("Usage: pwd\n");
+            }else{
+                char cwd[256];
+                if(sys_pwd(cwd, sizeof(cwd)) == 0){
+                    printf("%s\n", cwd);
+                }else{
+                    printf("pwd failed.\n");
+                }
+            }
+        }else if(strcmp(words[0], "mv")==0){
+            if(count != 3){
+                printf("Usage: mv <src> <dst>\n");
+            }else if(sys_mv(words[1], words[2]) != 0){
+                printf("mv: cannot move '%s' to '%s'\n", words[1], words[2]);
+            }
         }else{
             printf("Unknown command: %s\n", words[0]);
         }

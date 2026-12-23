@@ -9,6 +9,9 @@
 #include <os/mm.h>
 #include <os/lock.h>
 
+
+#define PWD_MAX_DEPTH 32
+
 uint8_t sb_buf[FS_BLOCK_SIZE];
 uint8_t inode_bitmap_buf[FS_BLOCK_SIZE];
 uint8_t block_bitmap_buf[FS_BLOCK_SIZE*BLOCK_BITMAP_BLOCKS];
@@ -25,6 +28,8 @@ static uint32_t current_dir_ino = ROOT_INO;
 static fdesc_t fdesc_table[NUM_FDESCS];
 static uint32_t vm_file_ino = 0;
 static int fs_initialized=0;
+static char pwd_parts[PWD_MAX_DEPTH][MAX_NAME_LEN];
+
 
 static int dir_add_entry(inode_t *inode, const char *name, uint32_t ino, uint32_t type);
 static int resolve_path(const char *path, uint32_t *out_ino);
@@ -1503,6 +1508,316 @@ int do_fs_sync(int cmd){
         spin_lock_release(&fs_lock);
         return -1;
     }
+    spin_lock_release(&fs_lock);
+    return 0;
+}
+
+
+static int dir_find_name_by_ino(inode_t *dir, uint32_t target_ino, char *name_out){
+    uint32_t num_blocks=(dir->size+FS_BLOCK_SIZE-1)/FS_BLOCK_SIZE;
+    for(uint32_t i=0;i<num_blocks;i++){
+        uint32_t blk_no=bmap(dir, i, 0);
+        if(blk_no==0){
+            continue;
+        }
+        fs_read_block(blk_no, data_block_buf);
+        dentry_t *entries=(dentry_t *)data_block_buf;
+        for(uint32_t j=0;j<DENTRIES_PER_BLOCK;j++){
+            if(entries[j].ino==target_ino){
+                if(strcmp(entries[j].name, ".")==0 || strcmp(entries[j].name, "..")==0){
+                    continue;
+                }
+                strcpy(name_out, entries[j].name);
+                return 0;
+            }
+        }
+    }
+    return -1;
+}
+
+static int dir_update_dotdot(inode_t *dir, uint32_t new_parent_ino){
+    uint32_t num_blocks=(dir->size+FS_BLOCK_SIZE-1)/FS_BLOCK_SIZE;
+    for(uint32_t i=0;i<num_blocks;i++){
+        uint32_t blk_no=bmap(dir, i, 0);
+        if(blk_no==0){
+            continue;
+        }
+        fs_read_block(blk_no, data_block_buf);
+        dentry_t *entries=(dentry_t *)data_block_buf;
+        for(uint32_t j=0;j<DENTRIES_PER_BLOCK;j++){
+            if(entries[j].ino!=0 && strcmp(entries[j].name, "..")==0){
+                entries[j].ino=new_parent_ino;
+                fs_write_block(blk_no, data_block_buf);
+                dentry_cache_insert(dir->ino, "..", new_parent_ino, INODE_TYPE_DIR);
+                dir->mtime=get_ticks();
+                write_inode(dir->ino, dir);
+                return 0;
+            }
+        }
+    }
+    return -1;
+}
+
+static int is_ancestor_dir(uint32_t ancestor_ino, uint32_t node_ino){
+    uint32_t cur=node_ino;
+    for(int depth=0;depth<PWD_MAX_DEPTH;depth++){
+        if(cur==ancestor_ino){
+            return 1;
+        }
+        if(cur==ROOT_INO){
+            return 0;
+        }
+        inode_t cur_inode;
+        read_inode(cur, &cur_inode);
+        if(cur_inode.type!=INODE_TYPE_DIR){
+            return 0;
+        }
+        dentry_t de;
+        if(dir_lookup(&cur_inode, "..", &de)!=0){
+            return 0;
+        }
+        if(de.ino==cur){
+            return 0;
+        }
+        cur=de.ino;
+    }
+    return 1;
+}
+
+static int is_protected_system_ino(uint32_t ino){
+    if(ino==ROOT_INO || (vm_file_ino!=0 && ino==vm_file_ino)){
+        return 1;
+    }
+    uint32_t proc_ino=0, sys_ino=0;
+    if(resolve_path("/proc", &proc_ino)==0 && ino==proc_ino){
+        return 1;
+    }
+    if(resolve_path("/proc/sys", &sys_ino)==0 && ino==sys_ino){
+        return 1;
+    }
+    return 0;
+}
+
+int do_pwd(char *buf, int size){
+    if(buf!=NULL && size<=0){
+        return -1;
+    }
+
+    spin_lock_acquire(&fs_lock);
+    char kpath[MAX_PATH_LEN];
+    if(current_dir_ino==ROOT_INO){
+        strcpy(kpath, "/");
+    }else{
+        int depth=0;
+        uint32_t cur_ino=current_dir_ino;
+        while(cur_ino!=ROOT_INO){
+            if(depth>=PWD_MAX_DEPTH){
+                spin_lock_release(&fs_lock);
+                return -1;
+            }
+            inode_t cur_inode;
+            read_inode(cur_ino, &cur_inode);
+            if(cur_inode.type!=INODE_TYPE_DIR){
+                spin_lock_release(&fs_lock);
+                return -1;
+            }
+            dentry_t parent_de;
+            if(dir_lookup(&cur_inode, "..", &parent_de)!=0){
+                spin_lock_release(&fs_lock);
+                return -1;
+            }
+            inode_t parent_inode;
+            read_inode(parent_de.ino, &parent_inode);
+            if(dir_find_name_by_ino(&parent_inode, cur_ino, pwd_parts[depth])!=0){
+                spin_lock_release(&fs_lock);
+                return -1;
+            }
+            depth++;
+            cur_ino=parent_de.ino;
+        }
+
+        uint32_t pos=0;
+        for(int i=depth-1;i>=0;i--){
+            uint32_t plen=(uint32_t)strlen(pwd_parts[i]);
+            if(pos+1+plen>=MAX_PATH_LEN){
+                spin_lock_release(&fs_lock);
+                return -1;
+            }
+            kpath[pos++]='/';
+            memcpy((uint8_t *)(kpath+pos), (const uint8_t *)pwd_parts[i], plen);
+            pos+=plen;
+        }
+        kpath[pos]='\0';
+    }
+
+    if(buf==NULL){
+        printk("%s\n", kpath);
+        spin_lock_release(&fs_lock);
+        return 0;
+    }
+
+    uint32_t out_len=(uint32_t)strlen(kpath)+1;
+    if((int)out_len>size){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+    copy_to_user(buf, kpath, out_len);
+    spin_lock_release(&fs_lock);
+    return 0;
+}
+
+int do_mv(char *src_path, char *dst_path){
+    if(src_path==NULL || dst_path==NULL){
+        return -1;
+    }
+    char ksrc[MAX_PATH_LEN];
+    char kdst[MAX_PATH_LEN];
+    if(copy_user_string(ksrc, src_path, MAX_PATH_LEN)!=0 ||
+       copy_user_string(kdst, dst_path, MAX_PATH_LEN)!=0){
+        return -1;
+    }
+    if(ksrc[0]=='\0' || kdst[0]=='\0'){
+        return -1;
+    }
+
+    spin_lock_acquire(&fs_lock);
+
+    /* 1. Resolve source parent & entry */
+    uint32_t src_parent_ino;
+    char src_name[MAX_NAME_LEN];
+    if(resolve_parent_path(ksrc, &src_parent_ino, src_name)!=0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+    if(strcmp(src_name, ".")==0 || strcmp(src_name, "..")==0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    inode_t src_parent;
+    read_inode(src_parent_ino, &src_parent);
+    if(src_parent.type!=INODE_TYPE_DIR){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    dentry_t src_de;
+    if(dir_lookup(&src_parent, src_name, &src_de)!=0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+    uint32_t src_ino=src_de.ino;
+    if(is_protected_system_ino(src_ino)){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    inode_t src_inode;
+    read_inode(src_ino, &src_inode);
+    if(src_inode.type!=INODE_TYPE_FILE && src_inode.type!=INODE_TYPE_DIR){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    /* 2. Determine destination parent & leaf name:
+     *    - If dst exists and is a directory, move into it using src_name.
+     *    - If dst exists and is same inode/path (no-op), return 0.
+     *    - If dst exists and is another file, refuse overwrite (-1).
+     *    - Otherwise resolve dst parent + leaf name.
+     */
+    uint32_t dst_parent_ino;
+    char dst_name[MAX_NAME_LEN];
+    uint32_t existing_dst_ino=0;
+
+    if(resolve_path(kdst, &existing_dst_ino)==0){
+        inode_t existing_dst;
+        read_inode(existing_dst_ino, &existing_dst);
+        if(existing_dst.type==INODE_TYPE_DIR){
+            if(existing_dst_ino==src_ino){
+                spin_lock_release(&fs_lock);
+                return 0;
+            }
+            dst_parent_ino=existing_dst_ino;
+            strcpy(dst_name, src_name);
+        }else{
+            /* Refuse overwriting an existing file; same exact path is a no-op */
+            uint32_t tmp_p;
+            char tmp_n[MAX_NAME_LEN];
+            if(resolve_parent_path(kdst, &tmp_p, tmp_n)==0 &&
+               tmp_p==src_parent_ino && strcmp(tmp_n, src_name)==0){
+                spin_lock_release(&fs_lock);
+                return 0;
+            }
+            spin_lock_release(&fs_lock);
+            return -1;
+        }
+    }else{
+        if(resolve_parent_path(kdst, &dst_parent_ino, dst_name)!=0){
+            spin_lock_release(&fs_lock);
+            return -1;
+        }
+        if(strcmp(dst_name, ".")==0 || strcmp(dst_name, "..")==0){
+            spin_lock_release(&fs_lock);
+            return -1;
+        }
+    }
+
+    /* No-op if moving to exact same parent and same name */
+    if(dst_parent_ino==src_parent_ino && strcmp(dst_name, src_name)==0){
+        spin_lock_release(&fs_lock);
+        return 0;
+    }
+
+    inode_t dst_parent;
+    read_inode(dst_parent_ino, &dst_parent);
+    if(dst_parent.type!=INODE_TYPE_DIR){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    /* Check destination name collision */
+    if(dir_lookup(&dst_parent, dst_name, NULL)==0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    /* Prevent moving a directory into itself or any of its descendants */
+    if(src_inode.type==INODE_TYPE_DIR && is_ancestor_dir(src_ino, dst_parent_ino)){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    /* 3. Add new dentry first (atomic against out-of-space), then remove old dentry */
+    if(dir_add_entry(&dst_parent, dst_name, src_ino, src_inode.type)!=0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
+
+    if(dst_parent_ino==src_parent_ino){
+        /* Re-read same parent so size/mtime updates from dir_add_entry are preserved */
+        read_inode(src_parent_ino, &src_parent);
+    }
+    dir_remove_entry(&src_parent, src_name);
+
+    /* 4. If moving a directory across different parents, update ".." and parent nlinks */
+    if(src_inode.type==INODE_TYPE_DIR && dst_parent_ino!=src_parent_ino){
+        dir_update_dotdot(&src_inode, dst_parent_ino);
+        read_inode(src_parent_ino, &src_parent);
+        if(src_parent.nlinks>0){
+            src_parent.nlinks--;
+        }
+        src_parent.mtime=get_ticks();
+        write_inode(src_parent_ino, &src_parent);
+
+        read_inode(dst_parent_ino, &dst_parent);
+        dst_parent.nlinks++;
+        dst_parent.mtime=get_ticks();
+        write_inode(dst_parent_ino, &dst_parent);
+    }
+
+    src_inode.ctime=get_ticks();
+    write_inode(src_ino, &src_inode);
+
     spin_lock_release(&fs_lock);
     return 0;
 }
