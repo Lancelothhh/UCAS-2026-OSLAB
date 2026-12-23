@@ -21,6 +21,7 @@ uint8_t inode_buf[INODE_SIZE];
 uint8_t ino1_buf[FS_BLOCK_SIZE];
 uint8_t ino2_buf[FS_BLOCK_SIZE];
 uint8_t zero_buf[FS_BLOCK_SIZE];
+static uint8_t write_stage_buf[FS_BLOCK_SIZE];
 
 superblock_t superblock;
 spin_lock_t fs_lock;
@@ -488,6 +489,7 @@ int do_mkfs(void)
 
     create_proc_sys_vm_locked();
     fs_cache_flush_all();
+    fs_initialized=1;
 
     spin_lock_release(&fs_lock);
     return 0;
@@ -518,6 +520,7 @@ void init_fs(){
     current_dir_ino = ROOT_INO;
     vm_file_ino=0;
     load_vm_config_locked();
+    fs_initialized=1;
 }
 
 int do_statfs(void){
@@ -1163,11 +1166,16 @@ int do_read(int fd,char *buff,int length){
         }
 
         uint32_t blk_no=bmap(&inode,logical_block_no,0);
+        int copy_ret;
         if(blk_no==0){
-            copy_to_user(buff+bytes_read,zero_buf,(uint32_t)bytes_to_copy);
+            copy_ret=copy_to_user(buff+bytes_read,zero_buf,(uint32_t)bytes_to_copy);
         }else{
             fs_read_block(blk_no,data_block_buf);
-            copy_to_user(buff+bytes_read, data_block_buf+block_offset,(uint32_t)bytes_to_copy);
+            copy_ret=copy_to_user(buff+bytes_read, data_block_buf+block_offset,(uint32_t)bytes_to_copy);
+        }
+        if(copy_ret!=0){
+            spin_lock_release(&fs_lock);
+            return (bytes_read>0)?(int)bytes_read:-1;
         }
 
         bytes_read+=(uint32_t)bytes_to_copy;
@@ -1212,16 +1220,26 @@ int do_write(int fd,char *buff,int length){
             bytes_to_copy=FS_BLOCK_SIZE-block_offset;
         }
 
+        if(copy_from_user(write_stage_buf,buff+bytes_written,(uint32_t)bytes_to_copy)!=0){
+            break;
+        }
         uint32_t blk_no=bmap(&inode,logical_block_no,1);
         if(blk_no==0){
             break;
         }
-        fs_read_block(blk_no,data_block_buf);
-        copy_from_user(data_block_buf+block_offset,buff+bytes_written,(uint32_t)bytes_to_copy);
+        if(block_offset!=0 || bytes_to_copy<FS_BLOCK_SIZE){
+            fs_read_block(blk_no,data_block_buf);
+        }
+        memcpy(data_block_buf+block_offset,write_stage_buf,(uint32_t)bytes_to_copy);
         fs_write_block(blk_no,data_block_buf);
 
         bytes_written+=(uint32_t)bytes_to_copy;
         fdesc->w_pos+=bytes_to_copy;
+    }
+
+    if(bytes_written==0){
+        spin_lock_release(&fs_lock);
+        return -1;
     }
 
     if(fdesc->w_pos>inode.size){
@@ -1234,10 +1252,6 @@ int do_write(int fd,char *buff,int length){
         load_vm_config_locked();
     }
     spin_lock_release(&fs_lock);
-
-    if(bytes_written==0){
-        return -1;
-    }
     return (int)bytes_written;
 }
 
@@ -1424,6 +1438,11 @@ int do_rm(char *path){
     if(target_inode.nlinks==0){
         free_inode_blocks(&target_inode);
         free_inode(target_inode.ino);
+        for(int i=0;i<NUM_FDESCS;i++){
+            if(fdesc_table[i].valid && fdesc_table[i].ino==target_inode.ino){
+                fdesc_table[i].valid=0;
+            }
+        }
     }
     
     spin_lock_release(&fs_lock);
@@ -1661,7 +1680,10 @@ int do_pwd(char *buf, int size){
         spin_lock_release(&fs_lock);
         return -1;
     }
-    copy_to_user(buf, kpath, out_len);
+    if(copy_to_user(buf, kpath, out_len)!=0){
+        spin_lock_release(&fs_lock);
+        return -1;
+    }
     spin_lock_release(&fs_lock);
     return 0;
 }

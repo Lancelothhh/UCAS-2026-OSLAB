@@ -335,6 +335,16 @@ void delete_user_pgtable(uintptr_t pgdir){
 
 __attribute__((optimize("O2")))
 int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len){
+    if(len>0){
+        uintptr_t uaddr=(uintptr_t)user_src;
+        if(uaddr==0 || uaddr+len<uaddr){
+            return -1;
+        }
+        if(current_running!=NULL && current_running->pid!=0 &&
+           (uaddr>=0x4000000000lu || uaddr+len>0x4000000000lu)){
+            return -1;
+        }
+    }
     uint64_t old_sstatus;
     uint64_t sum_mask=SR_SUM;
     uint8_t *dst=(uint8_t *)kernel_dst;
@@ -370,8 +380,13 @@ int copy_from_user(void *kernel_dst,const void *user_src,uint32_t len){
 }
 
 int copy_user_string(char *dst,const char *src,uint32_t maxlen){
+    if(src==NULL || dst==NULL || maxlen==0){
+        return -1;
+    }
     for(uint32_t i=0;i<maxlen;i++){
-        copy_from_user(&dst[i],src+i,1);
+        if(copy_from_user(&dst[i],src+i,1)!=0){
+            return -1;
+        }
         if(dst[i]=='\0'){
             return 0;
         }
@@ -381,6 +396,16 @@ int copy_user_string(char *dst,const char *src,uint32_t maxlen){
 
 __attribute__((optimize("O2")))
 int copy_to_user(void *user_dst, const void *kernel_src, uint32_t len) {
+    if (len > 0) {
+        uintptr_t uaddr = (uintptr_t)user_dst;
+        if (uaddr == 0 || uaddr + len < uaddr) {
+            return -1;
+        }
+        if (current_running != NULL && current_running->pid != 0 &&
+            (uaddr >= 0x4000000000lu || uaddr + len > 0x4000000000lu)) {
+            return -1;
+        }
+    }
     uint64_t old_sstatus;
     uint64_t sum_mask = SR_SUM;
     uint8_t *dst = (uint8_t *)user_dst;

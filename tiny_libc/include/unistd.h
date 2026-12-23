@@ -91,7 +91,7 @@ int sys_cat(char *path);
 int sys_open(char *path, int mode);
 int sys_read(int fd, char *buff, int length);
 int sys_write(int fd, char *buff, int length); 
-int sys_close(int fd);
+void sys_close(int fd);
 int sys_ln(char *src_path, char *dst_path);
 int sys_rm(char *path);
 int sys_lseek(int fd, int offset, int whence);

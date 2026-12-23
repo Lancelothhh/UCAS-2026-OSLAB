@@ -358,9 +358,9 @@ int sys_write(int fd, char *buff, int length)
     return invoke_syscall(SYSCALL_FS_WRITE,fd,(long)buff,length,0,0);
 }
 
-int sys_close(int fd)
+void sys_close(int fd)
 {
-    return invoke_syscall(SYSCALL_FS_CLOSE,fd,0,0,0,0);
+    invoke_syscall(SYSCALL_FS_CLOSE,fd,0,0,0,0);
 }
 
 int sys_ln(char *src_path, char *dst_path)

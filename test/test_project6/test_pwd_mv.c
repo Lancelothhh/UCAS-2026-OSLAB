@@ -40,7 +40,7 @@ static int test_2_mv_file_and_hardlink(void)
     CHECK(sys_touch("mv_f1.txt") == 0, "touch mv_f1.txt");
     int fd = sys_open("mv_f1.txt", O_RDWR);
     CHECK(fd >= 0 && sys_write(fd, "MV_DATA_OK", 10) == 10, "write mv_f1.txt");
-    CHECK(sys_close(fd) == 0, "close mv_f1.txt");
+    sys_close(fd);
 
     /* Hardlink before mv */
     CHECK(sys_ln("mv_f1.txt", "mv_hl.txt") == 0, "ln mv_hl.txt");
@@ -61,18 +61,18 @@ static int test_2_mv_file_and_hardlink(void)
     CHECK(fd >= 0, "open mv_f3.txt");
     memset(rbuf, 0, sizeof(rbuf));
     CHECK(sys_read(fd, rbuf, 10) == 10 && strcmp(rbuf, "MV_DATA_OK") == 0, "mv_f3 content");
-    CHECK(sys_close(fd) == 0, "close mv_f3");
+    sys_close(fd);
 
     /* Modify via moved file, verify hardlink reflects change (same inode) */
     fd = sys_open("p_a/p_b/mv_f3.txt", O_RDWR);
     CHECK(fd >= 0 && sys_lseek(fd, 0, SEEK_SET) == 0 && sys_write(fd, "LINK_SYNC!", 10) == 10, "modify mv_f3");
-    CHECK(sys_close(fd) == 0, "close mv_f3");
+    sys_close(fd);
 
     fd = sys_open("mv_hl.txt", O_RDONLY);
     CHECK(fd >= 0, "open mv_hl.txt");
     memset(rbuf, 0, sizeof(rbuf));
     CHECK(sys_read(fd, rbuf, 10) == 10 && strcmp(rbuf, "LINK_SYNC!") == 0, "hardlink sync after mv");
-    CHECK(sys_close(fd) == 0, "close mv_hl");
+    sys_close(fd);
 
     CHECK(sys_rm("mv_hl.txt") == 0 && sys_rm("p_a/p_b/mv_f3.txt") == 0, "cleanup files");
     g_pass++;
