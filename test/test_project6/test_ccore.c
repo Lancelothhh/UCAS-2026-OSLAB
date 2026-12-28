@@ -136,10 +136,34 @@ static int test_1_cross_unaligned(void)
         CHECK(rbuf[i] == wbuf[i], "neighbor bytes corrupted after partial overwrite");
     }
 
-    /* 1c. Read past EOF must truncate cleanly */
+    /* 1c. Read past EOF must truncate cleanly and NOT overwrite trailing buffer bytes */
     CHECK(sys_lseek(fd, 503 + CROSS_LEN - 10, SEEK_SET) == 503 + CROSS_LEN - 10, "lseek near EOF");
+    memset(rbuf, 0xA5, 100);
     CHECK(sys_read(fd, rbuf, 100) == 10, "read across EOF should return remaining 10B");
+    for (int i = 0; i < 10; i++) {
+        CHECK(rbuf[i] == wbuf[CROSS_LEN - 10 + i], "EOF short-read payload mismatch");
+    }
+    for (int i = 10; i < 100; i++) {
+        CHECK((uint8_t)rbuf[i] == 0xA5, "EOF short-read overwrote trailing buffer bytes");
+    }
     CHECK(sys_read(fd, rbuf, 100) == 0, "read at EOF should return 0");
+
+    /* 1d. Binary payload containing 0x00, 0x80, 0xff must round-trip losslessly */
+    static const uint8_t bin_pat[16] = {
+        0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff, 0x00, 0x55,
+        0xaa, 0x00, 0xff, 0x80, 0x00, 0x12, 0x34, 0xff
+    };
+    CHECK(sys_lseek(fd, 0, SEEK_SET) == 0, "lseek 0 for binary test");
+    CHECK(sys_write(fd, (char *)bin_pat, 16) == 16, "write binary payload");
+    CHECK(sys_lseek(fd, 0, SEEK_SET) == 0, "lseek 0 for binary read");
+    memset(rbuf, 0xA5, 32);
+    CHECK(sys_read(fd, rbuf, 16) == 16, "read binary payload");
+    for (int i = 0; i < 16; i++) {
+        CHECK((uint8_t)rbuf[i] == bin_pat[i], "binary byte mismatch");
+    }
+    for (int i = 16; i < 32; i++) {
+        CHECK((uint8_t)rbuf[i] == 0xA5, "binary read overwrote trailing buffer");
+    }
 
     sys_close(fd);
     CHECK(sys_rm("t1_cross.bin") == 0, "rm t1_cross.bin");
@@ -467,6 +491,31 @@ static int test_5_hardlinks(void)
     EXPECT_ERR(sys_open("hl_link3.txt", O_RDONLY), "open last link after rm");
     CHECK(sys_rmdir("hl_dir") == 0, "rmdir hl_dir");
 
+    /* Conflicting ln onto a different existing file must fail and preserve both files */
+    CHECK(sys_touch("hl_src_a.txt") == 0 && sys_touch("hl_dst_b.txt") == 0, "touch conflict files");
+    fd = sys_open("hl_src_a.txt", O_RDWR);
+    CHECK(fd >= 0 && sys_write(fd, "SRC_ALPHA", 9) == 9, "write hl_src_a");
+    sys_close(fd);
+    fd = sys_open("hl_dst_b.txt", O_RDWR);
+    CHECK(fd >= 0 && sys_write(fd, "DST_BETA!", 9) == 9, "write hl_dst_b");
+    sys_close(fd);
+
+    EXPECT_ERR(sys_ln("hl_src_a.txt", "hl_dst_b.txt"), "ln onto different existing file must fail");
+
+    fd = sys_open("hl_src_a.txt", O_RDONLY);
+    CHECK(fd >= 0, "reopen hl_src_a after conflict");
+    memset(rbuf, 0, 16);
+    CHECK(sys_read(fd, rbuf, 9) == 9 && strcmp(rbuf, "SRC_ALPHA") == 0, "hl_src_a content preserved");
+    sys_close(fd);
+
+    fd = sys_open("hl_dst_b.txt", O_RDONLY);
+    CHECK(fd >= 0, "reopen hl_dst_b after conflict");
+    memset(rbuf, 0, 16);
+    CHECK(sys_read(fd, rbuf, 9) == 9 && strcmp(rbuf, "DST_BETA!") == 0, "hl_dst_b content preserved");
+    sys_close(fd);
+
+    CHECK(sys_rm("hl_src_a.txt") == 0 && sys_rm("hl_dst_b.txt") == 0, "cleanup conflict files");
+
     printf("[PASS] 5/7 Hard links & reference counting\n");
     g_pass++;
     return 0;
@@ -509,6 +558,20 @@ static int test_6_large_sparse_file(void)
     CHECK(sys_read(fd, rbuf, 64) == 64, "read 64B from 64MB hole");
     for (int i = 0; i < 64; i++) {
         CHECK(rbuf[i] == 0, "sparse hole byte must be 0");
+    }
+
+    /* Write an 8B marker at 64 MiB, then single-read across [hole(8B) + marker(8B) + hole(16B)] */
+    CHECK(sys_lseek(fd, HOLE_OFFSET, SEEK_SET) == HOLE_OFFSET, "lseek 64MB for marker");
+    CHECK(sys_write(fd, "MID_HOLE", 8) == 8, "write 8B marker at 64MB");
+    CHECK(sys_lseek(fd, HOLE_OFFSET - 8, SEEK_SET) == HOLE_OFFSET - 8, "lseek 64MB - 8");
+    memset(rbuf, 0xA5, 32);
+    CHECK(sys_read(fd, rbuf, 32) == 32, "read across hole->data->hole");
+    for (int i = 0; i < 8; i++) {
+        CHECK(rbuf[i] == 0, "leading hole before 64MB marker must be 0");
+    }
+    CHECK(strncmp(rbuf + 8, "MID_HOLE", 8) == 0, "64MB marker mismatch in mixed read");
+    for (int i = 16; i < 32; i++) {
+        CHECK(rbuf[i] == 0, "trailing hole after 64MB marker must be 0");
     }
 
     /* Verify all 5 tags across direct/indirect1/indirect2 */
@@ -630,6 +693,42 @@ static int test_7_cache_consistency_and_policy(void)
           "hardlink alias must see cached write immediately");
     sys_close(fd);
     CHECK(sys_rm("c7_alias.txt") == 0, "cleanup c7_alias.txt");
+
+    /* 7f. Same filename in two directories (dentry cache must scope by parent_ino) */
+    CHECK(sys_mkdir("c7_d1") == 0 && sys_mkdir("c7_d2") == 0, "mkdir c7_d1 & c7_d2");
+    CHECK(sys_touch("c7_d1/same.txt") == 0 && sys_touch("c7_d2/same.txt") == 0, "touch same.txt in both dirs");
+
+    fd = sys_open("c7_d1/same.txt", O_RDWR);
+    CHECK(fd >= 0 && sys_write(fd, "FROM_DIR_ONE", 12) == 12, "write c7_d1/same.txt");
+    sys_close(fd);
+    fd = sys_open("c7_d2/same.txt", O_RDWR);
+    CHECK(fd >= 0 && sys_write(fd, "FROM_DIR_TWO", 12) == 12, "write c7_d2/same.txt");
+    sys_close(fd);
+
+    for (int round = 0; round < 3; round++) {
+        fd = sys_open("c7_d1/same.txt", O_RDONLY);
+        CHECK(fd >= 0, "open c7_d1/same.txt");
+        memset(rbuf, 0, 16);
+        CHECK(sys_read(fd, rbuf, 12) == 12 && strcmp(rbuf, "FROM_DIR_ONE") == 0, "c7_d1/same.txt mismatch");
+        sys_close(fd);
+
+        fd = sys_open("c7_d2/same.txt", O_RDONLY);
+        CHECK(fd >= 0, "open c7_d2/same.txt");
+        memset(rbuf, 0, 16);
+        CHECK(sys_read(fd, rbuf, 12) == 12 && strcmp(rbuf, "FROM_DIR_TWO") == 0, "c7_d2/same.txt mismatch");
+        sys_close(fd);
+    }
+
+    CHECK(sys_rm("c7_d1/same.txt") == 0, "rm c7_d1/same.txt");
+    EXPECT_ERR(sys_open("c7_d1/same.txt", O_RDONLY), "c7_d1/same.txt must be gone");
+    fd = sys_open("c7_d2/same.txt", O_RDONLY);
+    CHECK(fd >= 0, "c7_d2/same.txt must remain readable after deleting c7_d1/same.txt");
+    memset(rbuf, 0, 16);
+    CHECK(sys_read(fd, rbuf, 12) == 12 && strcmp(rbuf, "FROM_DIR_TWO") == 0, "c7_d2/same.txt intact");
+    sys_close(fd);
+
+    CHECK(sys_rm("c7_d2/same.txt") == 0, "rm c7_d2/same.txt");
+    CHECK(sys_rmdir("c7_d1") == 0 && sys_rmdir("c7_d2") == 0, "rmdir c7_d1 & c7_d2");
 
     CHECK(sys_rm("c7_data.txt") == 0, "cleanup c7_data.txt");
     CHECK(write_vm_config(orig_vm) == 0, "restore original /proc/sys/vm");
