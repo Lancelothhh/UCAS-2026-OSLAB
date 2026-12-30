@@ -294,25 +294,25 @@ static void free_inode_blocks(inode_t *inode){
     write_inode(inode->ino, inode);
 }
 
-static void load_vm_config_locked(void){
+static int load_vm_config_locked(void){
     if(vm_file_ino==0){
         if(resolve_path("/proc/sys/vm", &vm_file_ino)!=0){
             vm_file_ino=0;
-            return;
+            return -1;
         }
     }
     inode_t vm_inode;
     read_inode(vm_file_ino, &vm_inode);
     if(vm_inode.type!=INODE_TYPE_FILE || vm_inode.size==0){
-        return;
+        return -1;
     }
     uint32_t blk_no=bmap(&vm_inode, 0, 0);
     if(blk_no==0){
-        return;
+        return -1;
     }
     fs_read_block(blk_no, data_block_buf);
     uint32_t len=(vm_inode.size>FS_BLOCK_SIZE)?FS_BLOCK_SIZE:(uint32_t)vm_inode.size;
-    fs_cache_apply_vm_config((const char *)data_block_buf, len);
+    return fs_cache_apply_vm_config((const char *)data_block_buf, len);
 }
 
 static void create_proc_sys_vm_locked(void){
@@ -1842,4 +1842,11 @@ int do_mv(char *src_path, char *dst_path){
 
     spin_lock_release(&fs_lock);
     return 0;
+}
+
+int do_vm_apply(void){
+    spin_lock_acquire(&fs_lock);
+    int ret=load_vm_config_locked();
+    spin_lock_release(&fs_lock);
+    return ret;
 }

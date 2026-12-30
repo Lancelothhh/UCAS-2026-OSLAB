@@ -82,22 +82,23 @@ void sys_screen_write(char *buff);
 
 int sys_mkfs(void);
 int sys_statfs(void);
-int sys_cd(char *path);
-int sys_mkdir(char *path);
-int sys_rmdir(char *path);
-int sys_ls(char *path, int option);
-int sys_touch(char *path);
-int sys_cat(char *path);
-int sys_open(char *path, int mode);
-int sys_read(int fd, char *buff, int length);
-int sys_write(int fd, char *buff, int length); 
+int sys_cd(const char *path);
+int sys_mkdir(const char *path);
+int sys_rmdir(const char *path);
+int sys_ls(const char *path, int detail);
+int sys_touch(const char *path);
+int sys_cat(const char *path);
+int sys_open(const char *path, int access);
+int sys_read(int fd, void *buffer, int count);
+int sys_write(int fd, const void *buffer, int count);
 void sys_close(int fd);
-int sys_ln(char *src_path, char *dst_path);
-int sys_rm(char *path);
+int sys_ln(const char *old_path, const char *new_path);
+int sys_rm(const char *path);
 int sys_lseek(int fd, int offset, int whence);
+int sys_vm_apply(void);
 int sys_fs_sync(int cmd);
 int sys_pwd(char *buf, int size);
-int sys_mv(char *src_path, char *dst_path);
+int sys_mv(const char *src_path, const char *dst_path);
 /************************************************************/
 
 #endif

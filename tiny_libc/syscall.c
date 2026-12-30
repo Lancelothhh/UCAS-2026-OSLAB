@@ -313,49 +313,49 @@ int sys_statfs(void)
     return invoke_syscall(SYSCALL_FS_STATFS,0,0,0,0,0);
 }
 
-int sys_cd(char *path)
+int sys_cd(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_CD,(long)path,0,0,0,0);
 }
 
-int sys_mkdir(char *path)
+int sys_mkdir(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_MKDIR,(long)path,0,0,0,0);
 }
 
-int sys_rmdir(char *path)
+int sys_rmdir(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_RMDIR,(long)path,0,0,0,0);
 }
 
-int sys_ls(char *path, int option)
+int sys_ls(const char *path, int detail)
 {
-    return invoke_syscall(SYSCALL_FS_LS,(long)path,option,0,0,0);
+    return invoke_syscall(SYSCALL_FS_LS,(long)path,detail,0,0,0);
 }
 
-int sys_touch(char *path)
+int sys_touch(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_TOUCH,(long)path,0,0,0,0);
 }
 
-int sys_cat(char *path)
+int sys_cat(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_CAT,(long)path,0,0,0,0);
 }
 
-int sys_open(char *path, int mode)
+int sys_open(const char *path, int access)
 {
-    return invoke_syscall(SYSCALL_FS_OPEN,(long)path,mode,0,0,0);
+    return invoke_syscall(SYSCALL_FS_OPEN,(long)path,access,0,0,0);
 }
 
-int sys_read(int fd, char *buff, int length)
+int sys_read(int fd, void *buffer, int count)
 {
-    return invoke_syscall(SYSCALL_FS_READ,fd,(long)buff,length,0,0);
+    return invoke_syscall(SYSCALL_FS_READ,fd,(long)buffer,count,0,0);
 }
 
-int sys_write(int fd, char *buff, int length)
+int sys_write(int fd, const void *buffer, int count)
 {
-    return invoke_syscall(SYSCALL_FS_WRITE,fd,(long)buff,length,0,0);
+    return invoke_syscall(SYSCALL_FS_WRITE,fd,(long)buffer,count,0,0);
 }
 
 void sys_close(int fd)
@@ -363,12 +363,12 @@ void sys_close(int fd)
     invoke_syscall(SYSCALL_FS_CLOSE,fd,0,0,0,0);
 }
 
-int sys_ln(char *src_path, char *dst_path)
+int sys_ln(const char *old_path, const char *new_path)
 {
-    return invoke_syscall(SYSCALL_FS_LN,(long)src_path,(long)dst_path,0,0,0);
+    return invoke_syscall(SYSCALL_FS_LN,(long)old_path,(long)new_path,0,0,0);
 }
 
-int sys_rm(char *path)
+int sys_rm(const char *path)
 {
     return invoke_syscall(SYSCALL_FS_RM,(long)path,0,0,0,0);
 }
@@ -376,6 +376,11 @@ int sys_rm(char *path)
 int sys_lseek(int fd, int offset, int whence)
 {
     return invoke_syscall(SYSCALL_FS_LSEEK,fd,offset,whence,0,0);
+}
+
+int sys_vm_apply(void)
+{
+    return invoke_syscall(SYSCALL_FS_VM_APPLY,0,0,0,0,0);
 }
 
 int sys_fs_sync(int cmd)
@@ -388,7 +393,7 @@ int sys_pwd(char *buf, int size)
     return invoke_syscall(SYSCALL_FS_PWD,(long)buf,size,0,0,0);
 }
 
-int sys_mv(char *src_path, char *dst_path)
+int sys_mv(const char *src_path, const char *dst_path)
 {
     return invoke_syscall(SYSCALL_FS_MV,(long)src_path,(long)dst_path,0,0,0);
 }

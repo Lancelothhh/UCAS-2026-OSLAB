@@ -85,7 +85,8 @@ static int write_vm_config(const char *cfg)
     }
     int n = sys_write(fd, padded, len);
     sys_close(fd);
-    return (n == len) ? 0 : -1;
+    if (n != len) return -1;
+    return sys_vm_apply();
 }
 
 /* =========================================================================
@@ -218,6 +219,7 @@ static int test_3_exceptions_and_attacks(void)
     EXPECT_ERR(sys_rm("no_such_file_xyz.txt"), "rm non-existent file");
     EXPECT_ERR(sys_rmdir("no_such_dir_xyz"), "rmdir non-existent dir");
     EXPECT_ERR(sys_cd("no_such_dir_xyz"), "cd non-existent dir");
+    EXPECT_ERR(sys_ls("no_such_dir_xyz", 0), "ls non-existent path");
 
     /* 3b. Duplicate names & type confusion */
     CHECK(sys_touch("t3_file") == 0, "touch t3_file");

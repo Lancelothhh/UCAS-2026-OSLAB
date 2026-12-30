@@ -62,7 +62,7 @@ int  inode_cache_get(uint32_t ino, inode_t *dst);
 void inode_cache_put(const inode_t *src);
 void inode_cache_invalidate(uint32_t ino);
 
-void fs_cache_apply_vm_config(const char *content, uint32_t len);
+int  fs_cache_apply_vm_config(const char *content, uint32_t len);
 int  fs_cache_need_flush(void);
 void fs_cache_set_enabled(int en);
 

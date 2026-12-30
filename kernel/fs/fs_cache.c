@@ -301,11 +301,14 @@ static int str_has_prefix(const char *s, uint32_t rem, const char *prefix){
     return 1;
 }
 
-void fs_cache_apply_vm_config(const char *content, uint32_t len){
+int fs_cache_apply_vm_config(const char *content, uint32_t len){
     if(content==NULL || len==0){
-        return;
+        return -1;
     }
     int old_policy=page_cache_policy;
+    int new_policy=page_cache_policy;
+    uint64_t new_freq=cache_write_back_freq;
+    int saw_policy=0, saw_freq=0;
     uint32_t i=0;
     while(i<len){
         while(i<len && (content[i]==' ' || content[i]=='\t' || content[i]=='\r' || content[i]=='\n')){
@@ -326,50 +329,66 @@ void fs_cache_apply_vm_config(const char *content, uint32_t len){
             while(k<line_len && line[k]!='='){
                 k++;
             }
-            if(k<line_len && line[k]=='='){
+            if(k>=line_len || line[k]!='='){
+                return -1;
+            }
+            k++;
+            while(k<line_len && (line[k]==' ' || line[k]=='\t')){
                 k++;
-                while(k<line_len && (line[k]==' ' || line[k]=='\t')){
-                    k++;
-                }
-                const char *val=line+k;
-                uint32_t vlen=line_len-k;
-                if(str_has_prefix(val, vlen, "write through") ||
-                   str_has_prefix(val, vlen, "write_through") ||
-                   str_has_prefix(val, vlen, "write-through")){
-                    page_cache_policy=CACHE_POLICY_WRITE_THROUGH;
-                }else if(str_has_prefix(val, vlen, "write back") ||
-                         str_has_prefix(val, vlen, "write_back") ||
-                         str_has_prefix(val, vlen, "write-back")){
-                    page_cache_policy=CACHE_POLICY_WRITE_BACK;
-                }
+            }
+            const char *val=line+k;
+            uint32_t vlen=line_len-k;
+            if(str_has_prefix(val, vlen, "write through") ||
+               str_has_prefix(val, vlen, "write_through") ||
+               str_has_prefix(val, vlen, "write-through")){
+                new_policy=CACHE_POLICY_WRITE_THROUGH;
+                saw_policy=1;
+            }else if(str_has_prefix(val, vlen, "write back") ||
+                     str_has_prefix(val, vlen, "write_back") ||
+                     str_has_prefix(val, vlen, "write-back")){
+                new_policy=CACHE_POLICY_WRITE_BACK;
+                saw_policy=1;
+            }else{
+                return -1;
             }
         }else if(str_has_prefix(line, line_len, "write_back_freq")){
             uint32_t k=15;
             while(k<line_len && line[k]!='='){
                 k++;
             }
-            if(k<line_len && line[k]=='='){
-                k++;
-                while(k<line_len && (line[k]==' ' || line[k]=='\t')){
-                    k++;
-                }
-                uint64_t num=0;
-                int has_digit=0;
-                while(k<line_len && line[k]>='0' && line[k]<='9'){
-                    num=num*10+(uint64_t)(line[k]-'0');
-                    has_digit=1;
-                    k++;
-                }
-                if(has_digit && num>0){
-                    cache_write_back_freq=num;
-                }
+            if(k>=line_len || line[k]!='='){
+                return -1;
             }
+            k++;
+            while(k<line_len && (line[k]==' ' || line[k]=='\t')){
+                k++;
+            }
+            uint64_t num=0;
+            int has_digit=0;
+            while(k<line_len && line[k]>='0' && line[k]<='9'){
+                num=num*10+(uint64_t)(line[k]-'0');
+                has_digit=1;
+                k++;
+            }
+            if(!has_digit || num==0){
+                return -1;
+            }
+            new_freq=num;
+            saw_freq=1;
         }
     }
+
+    if(!saw_policy && !saw_freq){
+        return -1;
+    }
+
+    page_cache_policy=new_policy;
+    cache_write_back_freq=new_freq;
 
     if(old_policy==CACHE_POLICY_WRITE_BACK && page_cache_policy==CACHE_POLICY_WRITE_THROUGH){
         fs_cache_flush_all();
     }
+    return 0;
 }
 
 

@@ -127,6 +127,7 @@ void fs_cache_timer_tick(void);
 int do_fs_sync(int cmd);
 int do_pwd(char *buf, int size);
 int do_mv(char *src_path, char *dst_path);
+int do_vm_apply(void);
 
 
 #endif // __FS_H__
